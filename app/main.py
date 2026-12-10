@@ -111,7 +111,7 @@ async def _redir(_req, exc: Redirect):
 def current_account(request: Request | WebSocket, require_bound: bool = True) -> dict:
     aid = request.session.get("aid")
     acc = db.one("SELECT * FROM accounts WHERE id=?", (aid,)) if aid else None
-    if acc is None:
+    if acc is None or request.session.get("gen", 0) != acc["session_gen"]:   # 帳號被回收後舊的登入失效
         raise Redirect("/login")
     if require_bound and not acc["participant_code"]:
         raise Redirect("/bind")
@@ -172,6 +172,7 @@ async def login(request: Request, username: str = Form(...), password: str = For
         return templates.TemplateResponse(request, "login.html", {"error": _("帳號或密碼錯誤")}, status_code=401)
     request.session.clear()
     request.session["aid"] = acc["id"]
+    request.session["gen"] = acc["session_gen"]
     log_activity(request, acc, None, "login")
     return RedirectResponse("/" if acc["participant_code"] else "/bind", status_code=303)
 

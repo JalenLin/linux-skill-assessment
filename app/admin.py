@@ -14,7 +14,7 @@ from datetime import datetime
 from fastapi import APIRouter, File, Form, Request, UploadFile
 from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
 
-from . import attempts, build, db, grader, instances, questions, recording, sets
+from . import attempts, build, db, grader, instances, questions, recording, recycle, sets
 from .config import cfg
 from .i18n import _
 from .security import hash_password, random_password
@@ -726,6 +726,35 @@ async def accounts_print(request: Request):
     require_admin(request)
     accs = db.query("SELECT * FROM accounts WHERE participant_code IS NULL ORDER BY username")
     return _render(request, "admin/accounts_print.html", {"accs": accs})
+
+
+@router.post("/accounts/recycle")
+async def accounts_recycle(request: Request):
+    """回收帳號：解除編號、刪除環境與所有紀錄，可選擇重新預先建立環境、重新產生密碼"""
+    require_admin(request)
+    f = await request.form()
+    aids = sorted({int(x) for x in f.getlist("aid") if str(x).isdigit()})
+    if not aids:
+        return _back("/admin/accounts", _("請先勾選要回收的帳號"))
+    if f.get("confirm", "").strip() != "RECYCLE":
+        return _back("/admin/accounts", _("請輸入 RECYCLE 確認"))
+    if (busy := recycle.busy(aids)):
+        return _back("/admin/accounts", _("這些帳號還有檢查在進行，請稍後再回收：{u}", u=_("、").join(busy[:10])))
+    plans = recycle.lock(aids)
+    job = _raw("回收帳號（{n} 個）", n=len(plans))
+    labels = {"destroy": "刪除環境 {i}/{n}", "prepare": "重新建立環境 {i}/{n}"}
+
+    def progress(kind: str, i: int, n: int) -> None:
+        job_status[job] = _raw(labels[kind], i=i, n=n)
+
+    async def go():
+        st = await recycle.run(plans, new_password=bool(f.get("new_password")), reprepare=bool(f.get("reprepare")),
+                               progress=progress)
+        job_status[job] = _raw("完成：刪除 {d}、重新建立 {p}、失敗 {fail}（{time}）", d=st["destroyed"],
+                               p=st["prepared"], fail=st["fail"], time=f"{datetime.now():%H:%M:%S}")
+    job_status[job] = _raw("刪除環境 {i}/{n}", i=0, n=sum(len(p.instances) for p in plans))
+    _spawn(go())
+    return _back("/admin/accounts", _("開始回收 {n} 個帳號；完成前這些帳號無法登入", n=len(plans)))
 
 
 @router.post("/accounts/{aid}/{action}")

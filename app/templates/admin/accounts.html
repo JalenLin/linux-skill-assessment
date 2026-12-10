@@ -20,14 +20,28 @@
   </div>
 </div>
 <div class="card">
+  <h2>{{ _("回收帳號") }}</h2>
+  <p class="muted">{{ _("帳號要給下一批人使用時：解除編號綁定、刪除作答環境、清除檢查與作答紀錄、終端機錄影與活動紀錄，並讓已登入的人登出。成績會一起清除，請先到題組頁匯出成績。") }}</p>
+  <form method="post" action="/admin/accounts/recycle" id="recycle-form" class="actions"
+        onsubmit='return document.querySelectorAll("input[name=aid]:checked").length > 0 || (alert({{ _("請先勾選要回收的帳號") | tojson }}), false)'>
+    <label>{{ _("勾選前綴") }} <input type="text" id="recycle-prefix" size="10" placeholder="lab"></label>
+    <button type="button" onclick='const v=document.getElementById("recycle-prefix").value; document.querySelectorAll("input[name=aid]").forEach(c => c.checked = v !== "" && c.dataset.user.startsWith(v))'>{{ _("勾選") }}</button>
+    <label><input type="checkbox" name="reprepare" checked> {{ _("依原本的題目重新預先建立環境") }}</label>
+    <label><input type="checkbox" name="new_password" checked> {{ _("重新產生密碼") }}</label>
+    <input type="text" name="confirm" size="10" placeholder="RECYCLE" required>
+    <button class="bad">{{ _("回收勾選的帳號") }}</button>
+  </form>
+</div>
+<div class="card">
   <h2>{{ _("帳號列表（{n}）", n=accs|length) }}
     <span style="float:right;font-size:14px;font-weight:normal">
       <a class="btn" href="/admin/accounts.csv">{{ _("匯出 CSV") }}</a>
       <a class="btn" href="/admin/accounts/print" target="_blank">{{ _("列印帳密紙條") }}</a></span></h2>
   <table>
-    <tr><th>{{ _("帳號") }}</th><th>{{ _("初始密碼") }}</th><th>{{ _("編號") }}</th><th>{{ _("綁定時間") }}</th><th>{{ _("備註") }}</th><th></th></tr>
+    <tr><th><input type="checkbox" title="{{ _("全選") }}" onclick='document.querySelectorAll("input[name=aid]").forEach(c => c.checked = this.checked)'></th><th>{{ _("帳號") }}</th><th>{{ _("初始密碼") }}</th><th>{{ _("編號") }}</th><th>{{ _("綁定時間") }}</th><th>{{ _("備註") }}</th><th></th></tr>
     {% for a in accs %}
     <tr>
+      <td><input type="checkbox" name="aid" value="{{ a.id }}" data-user="{{ a.username }}" form="recycle-form"></td>
       <td>{{ a.username }}</td><td><code>{{ a.init_password or '' }}</code></td>
       <td>{% if a.participant_code %}<a href="/admin/participant/{{ a.id }}">{{ a.participant_code }}</a>{% else %}<span class="muted">—</span>{% endif %}</td>
       <td class="muted">{{ a.bound_at or '' }}</td><td>{{ a.note or '' }}</td>

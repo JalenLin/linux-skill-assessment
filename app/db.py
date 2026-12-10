@@ -12,7 +12,7 @@ DB_PATH = cfg.data_path / "lsa.db"
 
 # 資料庫結構版本（PRAGMA user_version）。
 # 改結構時：SCHEMA 改成最新版（給新安裝），SCHEMA_VERSION + 1，並在 MIGRATIONS 加上從上一版升級的 SQL。
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS accounts (
@@ -23,6 +23,7 @@ CREATE TABLE IF NOT EXISTS accounts (
     participant_code TEXT UNIQUE,            -- 編號（編號、員工編號…），第一次登入時綁定
     bound_at TEXT,
     note TEXT,
+    session_gen INTEGER NOT NULL DEFAULT 0,  -- 加 1 就讓這個帳號所有已登入的 session 失效（回收帳號）
     created_at TEXT DEFAULT (datetime('now','localtime'))
 );
 CREATE TABLE IF NOT EXISTS settings (
@@ -136,6 +137,7 @@ CREATE INDEX IF NOT EXISTS idx_activity_sa ON activity(set_id, account_id);
 # {版本: 從上一版升級到這一版的 SQL}；例：{2: "ALTER TABLE qsets ADD COLUMN foo TEXT"}
 MIGRATIONS: dict[int, str] = {
     2: "ALTER TABLE instances ADD COLUMN vlans TEXT",   # instance_nodes / template_nodes 由 SCHEMA 建立
+    3: "ALTER TABLE accounts ADD COLUMN session_gen INTEGER NOT NULL DEFAULT 0",
 }
 
 

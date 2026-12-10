@@ -11,7 +11,7 @@ from conftest import EXAMPLE, ROOT
 NET = EXAMPLE.parent / "example-net"
 
 
-def test_db_upgrade_v1_to_v2(appdb, tmp_path, monkeypatch):
+def test_db_upgrade_v1_to_latest(appdb, tmp_path, monkeypatch):
     """舊版（第 1 版）資料庫：instances 沒有 vlans 欄位，也沒有 instance_nodes／template_nodes"""
     old = tmp_path / "v1.db"
     conn = sqlite3.connect(old)
@@ -31,8 +31,9 @@ def test_db_upgrade_v1_to_v2(appdb, tmp_path, monkeypatch):
     monkeypatch.setattr(appdb, "DB_PATH", old)
     appdb.init()
     conn = sqlite3.connect(old)
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == appdb.SCHEMA_VERSION == 2
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == appdb.SCHEMA_VERSION == 3
     assert "vlans" in {r[1] for r in conn.execute("PRAGMA table_info(instances)")}
+    assert "session_gen" in {r[1] for r in conn.execute("PRAGMA table_info(accounts)")}   # 第 3 版
     tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     assert {"instance_nodes", "template_nodes"} <= tables
     assert conn.execute("SELECT vmid, vlans FROM instances").fetchall() == [(10000, None)]   # 資料保留
@@ -269,3 +270,60 @@ def test_frontend_js_syntax():
     for f in (ROOT / "app" / "static").glob("*.js"):
         r = subprocess.run(["node", "--check", str(f)], capture_output=True, text=True)
         assert r.returncode == 0, (f.name, r.stderr)
+
+
+# ---------------- 回收帳號 ----------------
+def test_recycle_accounts(group_env):
+    """回收：清掉編號、紀錄、錄影，舊 session 失效；環境刪除後依原本的題目重新預先建立（不啟動）"""
+    from app import db, recording, recycle
+    from app.security import hash_password, verify_password
+    q, (a1, a2), instances, pve = group_env
+    db.execute("INSERT OR IGNORE INTO qsets(id, name, mode) VALUES (1, 'set1', 'practice')")
+    db.execute("UPDATE accounts SET password_hash=?, init_password='old' WHERE id IN (?,?)",
+               (hash_password("old"), a1["id"], a2["id"]))
+    for a in (a1, a2):
+        db.execute("INSERT INTO check_runs(account_id, set_id, qid, status) VALUES (?,1,?,'done')", (a["id"], q.qid))
+        db.execute("INSERT INTO attempts(account_id, set_id, qid, started_at, deadline) VALUES (?,1,?,'t','t')",
+                   (a["id"], q.qid))
+        db.execute("INSERT INTO activity(account_id, kind, at) VALUES (?, 'login', 't')", (a["id"],))
+        recording.account_dir(a["id"]).mkdir(parents=True, exist_ok=True)
+
+    async def go():
+        old = await instances.ensure_running(a1, 1, q, need_ssh=False)
+        assert old["status"] == "running"
+
+        db.execute("UPDATE check_runs SET status='running' WHERE account_id=?", (a2["id"],))
+        assert recycle.busy([a1["id"], a2["id"]]) == ["grp2"]            # 檢查進行中的帳號不能回收
+        db.execute("UPDATE check_runs SET status='done' WHERE account_id=?", (a2["id"],))
+        assert recycle.busy([a1["id"], a2["id"]]) == []
+
+        plans = recycle.lock([a1["id"], a2["id"]])
+        for a in (a1, a2):                                                # 立即生效：不能登入、紀錄清空
+            acc = db.one("SELECT * FROM accounts WHERE id=?", (a["id"],))
+            assert acc["participant_code"] is None and acc["session_gen"] == a["session_gen"] + 1
+            assert not verify_password("old", acc["password_hash"])
+            for t in ("check_runs", "attempts", "activity"):
+                assert db.one(f"SELECT count(*) n FROM {t} WHERE account_id=?", (a["id"],))["n"] == 0
+            assert not recording.account_dir(a["id"]).exists()
+        assert instances.get(a1["id"], 1, q.qid) is not None             # 環境由背景工作處理
+
+        seen = []
+        st = await recycle.run(plans, new_password=False, reprepare=True, progress=lambda *x: seen.append(x))
+        assert st == {"destroyed": 1, "prepared": 1, "fail": 0}
+        new = instances.get(a1["id"], 1, q.qid)
+        assert new and new["status"] == "stopped"                         # 重新預先建立，不啟動
+        assert all(pve.status("lxc", n["vmid"]) == "stopped" for n in instances.nodes_of(new))
+        assert len(pve.vms) == 2 * len(q.nodes)                           # 範本 + 新的一組；舊的一組已刪
+        assert instances.get(a2["id"], 1, q.qid) is None                  # 原本沒有環境的不建
+        assert ("destroy", 1, 1) in seen and ("prepare", 1, 1) in seen
+        for a in (a1, a2):                                                # 保留原密碼
+            acc = db.one("SELECT * FROM accounts WHERE id=?", (a["id"],))
+            assert verify_password("old", acc["password_hash"]) and acc["init_password"] == "old"
+
+        plans = recycle.lock([a1["id"]])                                  # 再回收一次：換新密碼、不重建
+        st = await recycle.run(plans, new_password=True, reprepare=False)
+        assert st == {"destroyed": 1, "prepared": 0, "fail": 0}
+        acc = db.one("SELECT * FROM accounts WHERE id=?", (a1["id"],))
+        assert acc["init_password"] != "old" and verify_password(acc["init_password"], acc["password_hash"])
+        assert instances.get(a1["id"], 1, q.qid) is None
+    asyncio.run(go())

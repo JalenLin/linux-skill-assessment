@@ -36,6 +36,16 @@ Participant accounts are **issued in advance**: the administrator generates acco
 - **Import CSV**: `username,password[,participant_code][,note]`; an empty password is generated randomly; if an ID is given, the account is bound immediately
 - **Export CSV**: includes initial passwords and binding status
 - Per-row actions: **Unbind** (when a participant bound the wrong ID), **Reset password**, **Delete**
+- **Recycle accounts**: to hand accounts to the next group (the next class or term), select them ("Select by prefix"
+  selects e.g. every account starting with `lab`), type `RECYCLE` and run it. It unbinds the IDs, deletes the
+  environments, clears check and attempt records, terminal recordings and activity, and signs out anyone logged in.
+  Options: "Prewarm fresh environments for the same questions" (the next group starts with clean environments) and
+  "Generate new passwords" (unchecked keeps the passwords, so the old login slips still work, but the previous group
+  also still knows them).
+  - **Scores are cleared too**: export them from the question set page first
+  - It runs in the background (progress at the top of the page); the accounts can't log in until it finishes, and
+    accounts with a check in progress can't be recycled
+  - Prewarming again takes about 8 seconds per machine, like prewarming instances
 
 > Accounts are bound to IDs, and scores and attendance are organized by ID. It is a good idea to generate a few spare accounts.
 

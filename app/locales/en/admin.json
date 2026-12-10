@@ -409,5 +409,21 @@
  "作答者改用主控台": "Participant switched to the console",
  "部分通過": "Partially passed",
  "未修正為 0 分；解答需用主控台手動驗證": "Scores 0 before fixing; verify the solution manually on the console",
- "節點": "Node"
+ "節點": "Node",
+ "回收帳號": "Recycle accounts",
+ "帳號要給下一批人使用時：解除編號綁定、刪除作答環境、清除檢查與作答紀錄、終端機錄影與活動紀錄，並讓已登入的人登出。成績會一起清除，請先到題組頁匯出成績。": "Before handing accounts to the next group: unbinds the ID, deletes the environments, clears check and attempt records, terminal recordings and activity, and signs out anyone logged in. Scores are cleared too, so export them from the question set page first.",
+ "請先勾選要回收的帳號": "Select the accounts to recycle first",
+ "勾選前綴": "Select by prefix",
+ "勾選": "Select",
+ "依原本的題目重新預先建立環境": "Prewarm fresh environments for the same questions",
+ "重新產生密碼": "Generate new passwords",
+ "回收勾選的帳號": "Recycle selected accounts",
+ "全選": "Select all",
+ "請輸入 RECYCLE 確認": "Type RECYCLE to confirm",
+ "這些帳號還有檢查在進行，請稍後再回收：{u}": "Checks are still running for these accounts, try again later: {u}",
+ "回收帳號（{n} 個）": "Recycle accounts ({n})",
+ "刪除環境 {i}/{n}": "Deleting environments {i}/{n}",
+ "重新建立環境 {i}/{n}": "Recreating environments {i}/{n}",
+ "完成：刪除 {d}、重新建立 {p}、失敗 {fail}（{time}）": "Done: {d} deleted, {p} recreated, {fail} failed ({time})",
+ "開始回收 {n} 個帳號；完成前這些帳號無法登入": "Recycling {n} accounts; they can't log in until it finishes"
 }

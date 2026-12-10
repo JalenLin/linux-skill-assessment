@@ -192,6 +192,45 @@ def test_practice_flow(admin, person):
     assert _scores(admin, sid)[p.code][-1] == "10"
 
 
+def test_recycle_accounts(server, admin, person):
+    """回收帳號：舊的登入立即失效、紀錄與成績清空、環境重新預先建立，下一個人重新綁定編號"""
+    import requests
+    sid = admin.create_set("Recycle set", "practice", cooldown_sec="0")
+    admin.add_question(sid, Q)
+    p = person("rcy")
+    assert p.api(sid, Q, "start")["ok"]
+    assert p.check(sid, Q)["status"] == "done"
+    aid = admin.account_id(p.username)
+    pw = admin.accounts()[p.username]["password"]
+    assert p.code in _scores(admin, sid)
+    page = admin.get("/admin/accounts").text
+    assert f'data-user="{p.username}"' in page and 'action="/admin/accounts/recycle"' in page
+
+    assert flash(admin.post("/admin/accounts/recycle", data={"aid": str(aid)})) == "請輸入 RECYCLE 確認"
+    assert flash(admin.post("/admin/accounts/recycle", data={"confirm": "RECYCLE"})) == "請先勾選要回收的帳號"
+    assert p.get("/").status_code == 200                                  # 還沒回收：照常
+
+    r = admin.post("/admin/accounts/recycle", data={"aid": str(aid), "confirm": "RECYCLE", "reprepare": "on"})
+    assert flash(r).startswith("開始回收 1 個帳號")
+    r = p.get("/", allow_redirects=False)                                 # 舊的登入立即失效
+    assert r.status_code == 303 and r.headers["location"].endswith("/login")
+
+    s = requests.Session()                                                # 完成後才能用原密碼登入
+    for _ in range(60):
+        r = s.post(server + "/login", data={"username": p.username, "password": pw}, allow_redirects=False)
+        if r.status_code == 303:
+            break
+        time.sleep(1)
+    assert r.status_code == 303 and r.headers["location"].endswith("/bind")   # 下一個人要重新綁定編號
+    assert "完成：刪除 1、重新建立 1、失敗 0" in admin.get("/admin/accounts").text
+    assert p.code not in _scores(admin, sid)                              # 上一個人的成績已清除
+    assert s.post(server + "/bind", data={"participant_code": "NEXT0001", "participant_code2": "NEXT0001"},
+                  allow_redirects=False).status_code == 303
+    assert s.get(f"{server}/api/s/{sid}/q/{Q}/runs").json()["runs"] == []
+    html = admin.get(f"/admin/participant/{aid}").text                   # 環境已重新預先建立（未啟動）
+    assert "NEXT0001" in html and "stopped" in html
+
+
 def test_check_cooldown(admin, person):
     sid = admin.create_set("Cooldown", "practice", cooldown_sec="60")
     admin.add_question(sid, Q)
