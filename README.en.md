@@ -45,15 +45,15 @@ You write your own question packages (YAML + Ansible). One example question is i
                    │ HTTP + WebSocket (terminal)
                    ▼
  ┌────────────────────────── Proxmox VE host ───────────────────────────┐
- │ vmbr0 (LAN)                                                          │
+ │ vmbr0 (LAN; or a bridge on another physical port, see INSTALL)       │
  │   │                                                                  │
  │ ┌─┴──────────────────────────────┐  PVE API (token, pool-scoped)     │
- │ │ lsa-web (LXC, VMID 100)       │ ──────────────────────────────▶   │
+ │ │ lsa-web (LXC, VMID 100)       │ ── vmbr11 link 172.30.0.0/30 ──▶  │
  │ │ FastAPI web app, terminal proxy│                                   │
  │ │ Ansible grading, SQLite        │                                   │
  │ └─┬──────────────────────────────┘                                   │
  │   │ SSH (grader key)                                                 │
- │ vmbr1 (isolated network 10.10.0.0/16: no internet, ports isolated)   │
+ │ vmbr10 (isolated network 10.10.0.0/16: no internet, ports isolated)  │
  │   ├── user A / question 1 (LXC)   ├── user A / question 2 (VM) …     │
  │   └── user B / question 1 (LXC)   …                                  │
  │ question templates 9100+ (built from base templates 9000 / 9001)     │

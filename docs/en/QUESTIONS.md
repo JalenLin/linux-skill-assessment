@@ -247,7 +247,7 @@ Networking:
   them on the first boot only and keeps the participant's changes afterwards)
 - Nodes with `terminal: none`: participants reach them from another node, so prepare a way to log in (e.g. SSH keys) in
   setup.yml; the base sshd only accepts keys
-- The PVE host needs a VLAN-aware vmbr1: on older installs run `deploy/pve-setup.sh network` again on PVE (existing questions are not affected)
+- The PVE host's internal network must be VLAN-aware: on older installs run `deploy/pve-setup.sh network` again on PVE (existing questions are not affected)
 
 Ansible:
 

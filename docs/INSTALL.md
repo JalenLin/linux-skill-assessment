@@ -61,17 +61,18 @@ cd /root/lsa-src/deploy
 
 | 步驟 | 做什麼 | 時間 |
 |---|---|---|
-| `network` | 建立測驗內網 **vmbr1**（10.10.0.0/16，VLAN-aware：多節點題的題目網路用）與防火牆規則；安裝 hookscript（作答者之間 port isolation） | 數秒 |
+| `network` | 建立測驗內網 **vmbr10**（10.10.0.0/16，VLAN-aware：多節點題的題目網路用）、lsa-web 呼叫 PVE API 的專線 **vmbr11**（172.30.0.0/30，沒有實體網卡）與防火牆規則；安裝 hookscript（作答者之間 port isolation）。vmbr0～vmbr9 留給實體網卡 | 數秒 |
 | `perms` | 建立 pool `lsa`、API 使用者 `lsa@pve` 與 token（存到 `/root/lsa/token.json`），權限只限 pool `lsa` | 數秒 |
 | `base` | 下載 Ubuntu 24.04 LXC 映像，建立 **LXC base 範本 9000**（帳號 `user`/`user` 可 sudo、openssh、python3、評分金鑰） | 5~10 分鐘 |
 | `basevm` | 下載 Ubuntu 24.04 cloud image，建立 **VM base 範本 9001**（給需要 kernel 功能的題目） | 5~15 分鐘 |
-| `web` | 建立網站容器 **lsa-web（VMID 100）**，接 vmbr0 與 vmbr1（10.10.0.2） | 1~2 分鐘 |
+| `web` | 建立網站容器 **lsa-web（VMID 100）**：eth0 接 vmbr0（作答者連線）、eth1 接 vmbr10（10.10.0.2）、eth2 接 vmbr11（172.30.0.2） | 1~2 分鐘 |
 | `config` | 產生設定檔 `/root/lsa/config.yaml`（隨機管理密碼、PVE token），放進 lsa-web | 數秒 |
 
 可用環境變數調整：
 
 ```bash
 WEB_NET0="ip=192.168.1.20/24,gw=192.168.1.1" ./pve-setup.sh web   # lsa-web 用固定 IP（預設 DHCP）
+WEB_BR=vmbr1 ./pve-setup.sh web                                   # lsa-web 對外接的 bridge（預設 vmbr0），見下方「網路配置」
 STORAGE=local-lvm ./pve-setup.sh all                              # 範本與作答者環境放的儲存空間
 TZ_NAME=Asia/Taipei ./pve-setup.sh all                            # 時區（預設 Asia/Taipei），也寫進設定檔的 timezone
 WEB_VMID=100 BASE_VMID=9000 BASEVM_VMID=9001                      # VMID
@@ -96,6 +97,28 @@ WEB_VMID=100 BASE_VMID=9000 BASEVM_VMID=9001                      # VMID
 | 9000 / 9001 | LXC / VM base 範本 |
 | 9100–9999 | 各題目範本（建置時用 10.10.255.0/24，可上網） |
 | 10000–19999 | 作答者環境（IP 由 VMID 決定：10.10.1.2 起） |
+
+### 網路配置
+
+`pve-setup.sh` 建立兩個**沒有實體網卡**的內部 bridge；對外的 bridge 則由你依現場決定：
+
+| Bridge | 預設 | 用途 | 可調整 |
+|---|---|---|---|
+| 對外（作答者連線） | `vmbr0`（`WEB_BR` 指定） | 作答者與管理者用瀏覽器連 lsa-web；部署時 lsa-web 從這裡上網 | ✅ 隨時可換到任何接實體網卡的 bridge，見[第 7 節](#7-測驗前的網路設定) |
+| 測驗內網 | `vmbr10`（`LSA_BR`） | 作答者環境 10.10.0.0/16：不能上網、彼此隔離、多節點題的 VLAN | ❌ 安裝後不要改（要改名用 `move-bridge`） |
+| 專線 | `vmbr11`（`LINK_BR`） | lsa-web 呼叫 PVE API（172.30.0.1 ↔ 172.30.0.2） | ❌ |
+| 上網（建置範本） | `vmbr0`（`UP_BR`） | 建置題目範本時 NAT 上網 | 重新執行 `UP_BR=… ./pve-setup.sh network` |
+
+lsa-web 的三張網卡（PVE 介面：lsa-web → Network）：
+
+| 網卡 | 接到 | 說明 |
+|---|---|---|
+| net0（eth0） | 對外 bridge | 作答者連線的 IP（DHCP 或固定），**唯一需要依現場調整的** |
+| net1（eth1） | 測驗內網 | `10.10.0.2`，評分與終端機連作答者環境 |
+| net2（eth2） | 專線 | `172.30.0.2`，設定檔的 `pve_host` 是 `172.30.0.1` |
+
+因為 lsa-web 走專線呼叫 PVE API，PVE 主機或 lsa-web 的對外 IP 改變都不影響網站運作。
+`vmbr0`～`vmbr9` 留給實體網卡，內部 bridge 從 `vmbr10` 開始，避免和日後新增的網卡衝突。
 
 ## 4. 部署網站程式（deploy.sh）
 
@@ -142,9 +165,19 @@ echo 'PVE=root@192.168.1.10' > deploy/deploy.env    # PVE 主機；這個檔案�
 
 ## 7. 測驗前的網路設定
 
-- **lsa-web 改成固定 IP**（DHCP 換了 IP 作答者就連不到）：
-  `pct set 100 --net0 name=eth0,bridge=vmbr0,ip=192.168.1.20/24,gw=192.168.1.1 && pct reboot 100`
-  （eth1 vmbr1 那張不要動）
+- **確認作答者連得到 lsa-web**：查 lsa-web 對外的 IP，公布給作答者：
+  `pct exec 100 -- ip -br -4 addr show eth0`
+- **改用固定 IP**（DHCP 換了 IP 作答者就連不到；或請網管做 DHCP 保留）：
+  PVE 介面 lsa-web → Network → net0 → Edit，IPv4 改 Static 並填 IP、Gateway；或指令
+  `pct set 100 --net0 name=eth0,bridge=<對外 bridge>,ip=<IP>/<遮罩>,gw=<閘道> && pct reboot 100`
+- **換到另一個網路**（作答者從另一張網卡所在的網路連線，例如 PVE 的管理介面與作答者網路分開）：
+  1. 若那張網卡還沒有 bridge：PVE 介面 主機 → System → Network → Create → Linux Bridge，
+     Bridge ports 填該網卡（例如 `nic1`），IP 留空，按 Apply Configuration
+  2. lsa-web → Network → net0 → Edit，Bridge 改成它，IPv4 選 DHCP 或 Static
+  3. 重開 lsa-web，再用上面的指令查新的 IP
+
+  **只改 net0**；net1（測驗內網）、net2（專線）改了網站就無法開題與檢查。換網路時作答者的終端機會斷線，請在測驗前完成
+- 部署（`deploy.sh`）時 lsa-web 要能從對外網卡上網（安裝 Python 套件）；建置題目範本時 PVE 主機要能經由 `UP_BR` 上網
 - 需要 HTTPS 或網域名稱時，可在前面加反向代理（nginx、Caddy 等），**WebSocket（`/ws/`）要一併轉發**；
   服務已開啟 `--proxy-headers`
 - **改掉後台密碼**：編輯 PVE 主機上的 `/root/lsa/config.yaml` 的 `admin_password`，
@@ -161,8 +194,20 @@ git pull
 - 資料庫結構有變時會在啟動時自動升級，不用手動處理；保險起見先備份（下一節）
 - 服務重啟時，正在使用的終端機會斷線並自動重連；**測驗進行中請不要更新**
 - **從沒有多節點題的版本升級**（2026-11 以前安裝的）：要用多節點題，先在 PVE 主機上重新執行一次
-  `./pve-setup.sh network`。它會把 vmbr1 改成 VLAN-aware（原檔備份為 `/etc/network/interfaces.bak.*`）並更新 hookscript；
+  `./pve-setup.sh network`。它會把測驗內網改成 VLAN-aware（原檔備份為 `/etc/network/interfaces.bak.*`）並更新 hookscript；
   現有的單機題不受影響，正在運作的環境也不用停。沒做的話，多節點題同一組的機器之間會互相連不到
+- **舊安裝（測驗內網是 vmbr1）改成新配置**：想把 vmbr1 讓給實體網卡、讓 lsa-web 走專線連 PVE API 時
+  （不改也可以繼續用）。先在後台「實例」頁「全部停止」，然後在 PVE 主機上：
+
+  ```bash
+  pct shutdown 100
+  ./pve-setup.sh move-bridge vmbr1 vmbr10   # 所有機器的設定、/etc/network/interfaces、config.yaml 一起改，並建立 vmbr11
+  pct start 100 && ./pve-setup.sh web       # lsa-web 加上專線 eth2
+  sed -i 's/^pve_host:.*/pve_host: 172.30.0.1/' /root/lsa/config.yaml
+  ./pve-setup.sh config && pct exec 100 -- systemctl restart lsa
+  ```
+
+  有機器還在執行時 `move-bridge` 會列出來並停止，不會改任何東西
 
 ## 9. 備份與還原
 
@@ -188,9 +233,9 @@ pct pull 100 /var/lib/lsa/data/lsa-$(date +%F).db /root/lsa-backup-$(date +%F).d
 
 ## 10. 安全性說明
 
-- 作答者環境只在 vmbr1：不能上網、不能連 PVE 主機、彼此不能互連（hookscript 設定 bridge port isolation）
+- 作答者環境只在測驗內網（vmbr10，舊安裝是 vmbr1）：不能上網、不能連 PVE 主機、彼此不能互連（hookscript 設定 bridge port isolation）
 - 多節點題同一組的機器之間另有題目網路（eth1…），每組一個 VLAN，組與組之間互相看不到
-- lsa-web 的 vmbr1 介面只允許主動連出（作答者環境連不到網站的任何服務）
+- lsa-web 的測驗內網介面（eth1）只允許主動連出（作答者環境連不到網站的任何服務）
 - PVE API token 只有 pool `lsa` 與指定儲存空間的權限，碰不到其他 VM
 - 作答者在自己的環境裡有 sudo；評分盡量從 lsa-web 從外部驗證（見 QUESTIONS.md）
 - 機密檔案：`/root/lsa/*`（PVE）、`/etc/lsa/*`（lsa-web）；不要放進 git

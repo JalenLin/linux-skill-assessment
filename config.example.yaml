@@ -11,7 +11,8 @@ questions_dir: /var/lib/lsa/questions
 timezone: Asia/Taipei
 
 # --- PVE API（pve-setup.sh perms 建立的使用者與 token）---
-pve_host: 192.168.1.10                   # PVE 主機在 vmbr0 的 IP
+pve_host: 172.30.0.1                     # PVE 主機在 vmbr11 專線上的 IP（舊安裝是 vmbr0 的 IP）
+bridge: vmbr10                           # 測驗內網（沒設定時是舊安裝的 vmbr1）
 pve_node: pve                            # PVE 節點名稱（hostname）
 pve_user: lsa@pve
 pve_token_name: web

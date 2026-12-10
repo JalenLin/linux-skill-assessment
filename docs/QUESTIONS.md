@@ -242,7 +242,7 @@ nodes:                   # 節點名稱 = 主機名稱 = Ansible host 名稱 = �
 - **LXC 節點的 eth1… 設定由 PVE 管理，每次開機都會重寫**（`/etc/systemd/network/eth*.network`）：作答者改 IP 的題目、
   或要在 IP 設定上埋錯，請用 VM 節點（cloud-init 只在第一次開機設定，之後保留作答者的修改）
 - `terminal: none` 的節點：作答者要從別台連過去，請在 setup.yml 準備好登入方式（例如 SSH 金鑰），base 的 sshd 只接受金鑰
-- PVE 主機需要 VLAN-aware 的 vmbr1：舊安裝請在 PVE 上重新執行 `deploy/pve-setup.sh network`（現有題目不受影響）
+- PVE 主機的測驗內網需要是 VLAN-aware：舊安裝請在 PVE 上重新執行 `deploy/pve-setup.sh network`（現有題目不受影響）
 
 Ansible：
 

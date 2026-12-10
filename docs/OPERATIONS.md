@@ -132,7 +132,7 @@ free -m; uptime                                        # 記憶體、負載
 
 - 某一台的分頁連不上：跟單機題一樣會自動改用主控台；整組重置會重建全部機器
 - 檢查顯示「評分程式無法登入部分機器」：那幾台的項目以 0 分計，其他台照常評分
-- 同一組的機器之間都不通：確認 PVE 上 vmbr1 是 VLAN-aware（`cat /sys/class/net/vmbr1/bridge/vlan_filtering` 為 1），
+- 同一組的機器之間都不通：確認 PVE 上的測驗內網是 VLAN-aware（`cat /sys/class/net/vmbr10/bridge/vlan_filtering` 為 1；舊安裝是 vmbr1），
   否則在 PVE 上重跑 `./pve-setup.sh network`；`bridge vlan show` 可以看到每台 eth1… 的 VLAN（eth0 應該只有 VLAN 1）
 - grader 節點平常是關機狀態，這是正常的；檢查時開不起來，檢查紀錄會顯示那台 unreachable
 

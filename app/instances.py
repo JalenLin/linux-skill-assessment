@@ -85,11 +85,18 @@ def _question(inst: dict) -> Question | None:
     return get(inst["qid"])
 
 
+_grader_stops: dict[int, asyncio.Task] = {}   # 實例 id → 上一次檢查在背景關 grader 的工作
+
+
 async def start_graders(inst: dict, q: Question) -> list[dict]:
-    """按「檢查」時才開 grader 節點，回傳開了哪幾台（之後交給 stop_graders）"""
+    """按「檢查」時才開 grader 節點，回傳開了哪幾台（之後交給 stop_graders_later）"""
     gs = [n for n in nodes_of(inst) if n["name"] in _graders(q)]
     if not gs:
         return []
+    # 上一次檢查的 grader 可能還在關機中（PVE 仍回報 running → start 會略過，接著就被關掉）：先等它關完
+    pending = _grader_stops.pop(inst["id"], None)
+    if pending is not None:
+        await pending
     pve = client()
     await asyncio.gather(*(asyncio.to_thread(pve.start, n["kind"], n["vmid"]) for n in gs))
     oks = await asyncio.gather(*(wait_ssh(n["ip"], 60) for n in gs))
@@ -102,6 +109,11 @@ async def stop_graders(gs: list[dict]) -> None:
     pve = client()
     await asyncio.gather(*(asyncio.to_thread(pve.shutdown, n["kind"], n["vmid"], 20) for n in gs),
                          return_exceptions=True)
+
+
+def stop_graders_later(inst: dict, gs: list[dict]) -> None:
+    """在背景關 grader（不佔檢查時間）；同一個實例下一次 start_graders 會先等它完成"""
+    _grader_stops[inst["id"]] = asyncio.get_running_loop().create_task(stop_graders(gs))
 
 
 def shells_of(inst: dict) -> int:

@@ -63,17 +63,18 @@ cd /root/lsa-src/deploy
 
 | Step | What it does | Time |
 |---|---|---|
-| `network` | Creates the internal assessment network **vmbr1** (10.10.0.0/16, VLAN-aware for multi-node question networks) and firewall rules; installs the hookscript (port isolation between participants) | Seconds |
+| `network` | Creates the internal assessment network **vmbr10** (10.10.0.0/16, VLAN-aware for multi-node question networks), the link **vmbr11** (172.30.0.0/30, no physical port) that lsa-web uses for the PVE API, and firewall rules; installs the hookscript (port isolation between participants). vmbr0–vmbr9 are left for physical ports | Seconds |
 | `perms` | Creates the pool `lsa`, the API user `lsa@pve` and a token (saved to `/root/lsa/token.json`); permissions are limited to the pool `lsa` | Seconds |
 | `base` | Downloads the Ubuntu 24.04 LXC image and creates the **LXC base template 9000** (account `user`/`user` with sudo, openssh, python3, grader key) | 5–10 minutes |
 | `basevm` | Downloads the Ubuntu 24.04 cloud image and creates the **VM base template 9001** (for questions that need kernel features) | 5–15 minutes |
-| `web` | Creates the web container **lsa-web (VMID 100)**, attached to vmbr0 and vmbr1 (10.10.0.2) | 1–2 minutes |
+| `web` | Creates the web container **lsa-web (VMID 100)**: eth0 on vmbr0 (participants connect here), eth1 on vmbr10 (10.10.0.2), eth2 on vmbr11 (172.30.0.2) | 1–2 minutes |
 | `config` | Generates the configuration file `/root/lsa/config.yaml` (random admin password, PVE token) and puts it into lsa-web | Seconds |
 
 You can adjust it with environment variables:
 
 ```bash
 WEB_NET0="ip=192.168.1.20/24,gw=192.168.1.1" ./pve-setup.sh web   # static IP for lsa-web (default: DHCP)
+WEB_BR=vmbr1 ./pve-setup.sh web                                   # bridge for lsa-web's outside NIC (default vmbr0); see "Network layout" below
 STORAGE=local-lvm ./pve-setup.sh all                              # storage for templates and participant environments
 TZ_NAME=Asia/Taipei ./pve-setup.sh all                            # time zone (default Asia/Taipei); also written to timezone in the config file
 WEB_VMID=100 BASE_VMID=9000 BASEVM_VMID=9001                      # VMIDs
@@ -98,6 +99,28 @@ See [`config.example.yaml`](../../config.example.yaml) for the configuration fie
 | 9000 / 9001 | LXC / VM base templates |
 | 9100–9999 | Per-question templates (built on 10.10.255.0/24, with Internet access) |
 | 10000–19999 | Participant environments (IP determined by VMID: starting at 10.10.1.2) |
+
+### Network layout
+
+`pve-setup.sh` creates two internal bridges **without physical ports**; the outside bridge is up to you and your site:
+
+| Bridge | Default | Purpose | Adjustable |
+|---|---|---|---|
+| Outside (participants connect) | `vmbr0` (`WEB_BR`) | Participants and admins reach lsa-web in a browser; lsa-web reaches the Internet here when deploying | ✅ Any time, to any bridge on a physical port; see [section 7](#7-network-setup-before-an-assessment) |
+| Internal network | `vmbr10` (`LSA_BR`) | Participant environments 10.10.0.0/16: no Internet, isolated, VLANs for multi-node questions | ❌ Don't change after installing (rename with `move-bridge`) |
+| Link | `vmbr11` (`LINK_BR`) | lsa-web calls the PVE API (172.30.0.1 ↔ 172.30.0.2) | ❌ |
+| Uplink (template builds) | `vmbr0` (`UP_BR`) | NAT to the Internet while building question templates | Run `UP_BR=… ./pve-setup.sh network` again |
+
+lsa-web's three NICs (PVE web UI: lsa-web → Network):
+
+| NIC | On | Notes |
+|---|---|---|
+| net0 (eth0) | Outside bridge | The address participants use (DHCP or static); **the only one to adjust for your site** |
+| net1 (eth1) | Internal network | `10.10.0.2`; grading and terminals reach participant environments |
+| net2 (eth2) | Link | `172.30.0.2`; `pve_host` in the configuration file is `172.30.0.1` |
+
+Because lsa-web calls the PVE API over the link, changes to the PVE host's or lsa-web's outside address don't affect the
+site. `vmbr0`–`vmbr9` are left for physical ports and internal bridges start at `vmbr10`, so ports added later don't clash.
 
 ## 4. Deploy the web application (deploy.sh)
 
@@ -144,9 +167,22 @@ See [QUESTIONS.md](QUESTIONS.md) for how to write questions.
 
 ## 7. Network setup before an assessment
 
-- **Give lsa-web a static IP** (if DHCP changes its IP, participants can no longer connect):
-  `pct set 100 --net0 name=eth0,bridge=vmbr0,ip=192.168.1.20/24,gw=192.168.1.1 && pct reboot 100`
-  (leave eth1 on vmbr1 alone)
+- **Make sure participants can reach lsa-web**: look up lsa-web's outside address and give it to participants:
+  `pct exec 100 -- ip -br -4 addr show eth0`
+- **Use a static address** (if DHCP changes it, participants can no longer connect; or ask for a DHCP reservation):
+  PVE web UI lsa-web → Network → net0 → Edit, set IPv4 to Static with IP and gateway; or
+  `pct set 100 --net0 name=eth0,bridge=<outside bridge>,ip=<IP>/<prefix>,gw=<gateway> && pct reboot 100`
+- **Move to another network** (participants connect through the network on another physical port, e.g. to keep PVE
+  management separate from the participant network):
+  1. If that port has no bridge yet: PVE web UI host → System → Network → Create → Linux Bridge, Bridge ports = the
+     port (e.g. `nic1`), no IP, then Apply Configuration
+  2. lsa-web → Network → net0 → Edit, set Bridge to it, IPv4 to DHCP or Static
+  3. Reboot lsa-web and look up the new address with the command above
+
+  **Change only net0**; changing net1 (internal network) or net2 (link) stops the site from opening and checking
+  questions. Participants' terminals disconnect when the network changes, so do it before the assessment
+- Deploying (`deploy.sh`) needs Internet access from lsa-web's outside NIC (Python packages); building question
+  templates needs Internet access on the PVE host through `UP_BR`
 - If you need HTTPS or a domain name, put a reverse proxy (nginx, Caddy, etc.) in front, and **make sure WebSocket (`/ws/`) is forwarded too**;
   the service already runs with `--proxy-headers`
 - **Change the admin password**: edit `admin_password` in `/root/lsa/config.yaml` on the PVE host,
@@ -163,9 +199,22 @@ git pull
 - When the database schema changes, it is upgraded automatically on startup — no manual steps needed; to be safe, back up first (next section)
 - When the service restarts, open terminals disconnect and reconnect automatically; **do not update while an assessment is in progress**
 - **Upgrading from a version without multi-node questions** (installed before 2026-11): to use multi-node questions, run
-  `./pve-setup.sh network` once more on the PVE host. It makes vmbr1 VLAN-aware (the original file is backed up as
+  `./pve-setup.sh network` once more on the PVE host. It makes the internal network VLAN-aware (the original file is backed up as
   `/etc/network/interfaces.bak.*`) and updates the hookscript; existing single-machine questions are not affected and
   running environments don't need to stop. Without it, the machines of a multi-node group cannot reach each other
+- **Moving an older install (internal network vmbr1) to the new layout**: when you want vmbr1 for a physical port and
+  lsa-web to reach the PVE API over the link (optional; the old layout keeps working). "Stop all" on the admin
+  "Instances" page first, then on the PVE host:
+
+  ```bash
+  pct shutdown 100
+  ./pve-setup.sh move-bridge vmbr1 vmbr10   # rewrites every machine's config, /etc/network/interfaces and config.yaml; creates vmbr11
+  pct start 100 && ./pve-setup.sh web       # adds the link NIC eth2 to lsa-web
+  sed -i 's/^pve_host:.*/pve_host: 172.30.0.1/' /root/lsa/config.yaml
+  ./pve-setup.sh config && pct exec 100 -- systemctl restart lsa
+  ```
+
+  If any machine is still running, `move-bridge` lists it and stops without changing anything
 
 ## 9. Backup and restore
 
@@ -191,9 +240,9 @@ To restore: stop the service, put `lsa.db` back, change its owner back to `lsa`,
 
 ## 10. Security notes
 
-- Participant environments are only on vmbr1: they cannot reach the Internet, cannot reach the PVE host, and cannot reach each other (the hookscript sets bridge port isolation)
+- Participant environments are only on the internal network (vmbr10; vmbr1 on older installs): they cannot reach the Internet, cannot reach the PVE host, and cannot reach each other (the hookscript sets bridge port isolation)
 - The machines of one multi-node group also share question networks (eth1…), one VLAN per group; groups cannot see each other
-- lsa-web's vmbr1 interface only allows outbound connections (participant environments cannot reach any service on the web server)
+- lsa-web's internal-network interface (eth1) only allows outbound connections (participant environments cannot reach any service on the web server)
 - The PVE API token only has permissions on the pool `lsa` and the designated storage; it cannot touch other VMs
 - Participants have sudo in their own environments; grading verifies from the outside, from lsa-web, as much as possible (see QUESTIONS.md)
 - Secret files: `/root/lsa/*` (PVE), `/etc/lsa/*` (lsa-web); do not put them in git

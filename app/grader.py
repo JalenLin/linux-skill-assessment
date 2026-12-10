@@ -211,7 +211,7 @@ async def _execute(run_id: int, account: dict, sid: int, q: Question, final: boo
                         rr = await asyncio.to_thread(run_playbook, q.path, "check.yml", target)
             finally:
                 if graders:   # 檢查完就關掉，作答時看不到 grader
-                    asyncio.get_running_loop().create_task(instances.stop_graders(graders))
+                    instances.stop_graders_later(inst, graders)
             results, status, out = rr.results, rr.status, rr.stdout
             if final and not was_running:
                 # 正常關機要幾秒～幾十秒：放到背景做，不佔檢查名額

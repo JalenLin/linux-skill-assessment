@@ -133,7 +133,7 @@ free -m; uptime                                        # memory, load
 
 - One machine's tab can't connect: it falls back to the console just like single-machine questions; resetting rebuilds the whole group
 - A check shows "The grader cannot log in to some machines": those machines' items score 0, the others are graded normally
-- No machine in a group can reach another: check that vmbr1 on PVE is VLAN-aware (`cat /sys/class/net/vmbr1/bridge/vlan_filtering`
+- No machine in a group can reach another: check that the internal network on PVE is VLAN-aware (`cat /sys/class/net/vmbr10/bridge/vlan_filtering`, vmbr1 on older installs,
   prints 1), otherwise run `./pve-setup.sh network` again on PVE; `bridge vlan show` lists each machine's eth1… VLAN (eth0 should only have VLAN 1)
 - Grader nodes are normally powered off; that is expected. If one fails to start during a check, the check log shows it as unreachable
 
