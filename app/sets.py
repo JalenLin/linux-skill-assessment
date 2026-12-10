@@ -144,6 +144,49 @@ def attendance(s: dict) -> dict[int, dict]:
     return out
 
 
+def ip_report(s: dict) -> dict:
+    """題組開放時間內的來源 IP 比對（抓代登、代答）：
+    - accounts：每個帳號用過的 IP（依第一次出現排序），switches = 依時間順序 IP 改變的次數
+    - shared：被兩個以上帳號用過的 IP
+    只看有參與本題組的帳號；登入紀錄沒有題組，所以取開放時間內的登入一起算。"""
+    start, end = s["start_at"] or "0000", s["end_at"] or "9999"
+    rows = db.query(
+        "SELECT a.account_id, a.at, a.ip, a.kind, a.qid, c.username, c.participant_code FROM activity a "
+        "JOIN accounts c ON c.id=a.account_id "
+        "WHERE a.ip IS NOT NULL AND a.at>=? AND a.at<? AND (a.set_id=? OR (a.set_id IS NULL AND a.kind='login' "
+        "AND a.account_id IN (SELECT account_id FROM activity WHERE set_id=?))) ORDER BY a.at, a.id",
+        (start, end, s["id"], s["id"]))
+    accounts: dict[int, dict] = {}
+    by_ip: dict[str, dict[int, dict]] = {}
+    for r in rows:
+        a = accounts.setdefault(r["account_id"], {
+            "id": r["account_id"], "username": r["username"], "code": r["participant_code"],
+            "ips": {}, "switches": 0, "last_ip": None, "events": []})
+        e = a["ips"].setdefault(r["ip"], {"ip": r["ip"], "first": r["at"], "last": r["at"], "n": 0, "kinds": set()})
+        e["last"] = r["at"]
+        e["n"] += 1
+        e["kinds"].add(r["kind"])
+        if a["last_ip"] is not None and a["last_ip"] != r["ip"]:
+            a["switches"] += 1
+        if a["last_ip"] != r["ip"]:                     # 時間軸只記 IP 改變的時間點
+            a["events"].append({"at": r["at"], "ip": r["ip"], "kind": r["kind"], "qid": r["qid"]})
+        a["last_ip"] = r["ip"]
+        u = by_ip.setdefault(r["ip"], {}).setdefault(r["account_id"], {
+            "id": r["account_id"], "username": r["username"], "code": r["participant_code"],
+            "first": r["at"], "last": r["at"], "n": 0})
+        u["last"] = r["at"]
+        u["n"] += 1
+    out = []
+    for a in accounts.values():
+        a.pop("last_ip")
+        a["ips"] = sorted(({**e, "kinds": sorted(e["kinds"])} for e in a["ips"].values()), key=lambda e: e["first"])
+        out.append(a)
+    out.sort(key=lambda a: (-len(a["ips"]), -a["switches"], a["code"] or a["username"]))
+    shared = sorted(({"ip": ip, "accounts": sorted(us.values(), key=lambda u: u["first"])}
+                     for ip, us in by_ip.items() if len(us) > 1), key=lambda x: (-len(x["accounts"]), x["ip"]))
+    return {"accounts": out, "shared": shared}
+
+
 def late_minutes(s: dict, first: str) -> int | None:
     """首次活動比題組開始晚幾分鐘（沒有開始時間回傳 None）"""
     start = _parse(s["start_at"])

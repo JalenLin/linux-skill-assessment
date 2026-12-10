@@ -23,6 +23,7 @@
       <button class="primary" {% if state == 'open' %}disabled title="{{ _("測驗結束後才能執行") }}"{% endif %}>{{ _("最終校驗（全部）") }}</button></form>
     {% endif %}
     <a class="btn" href="/admin/scores.csv?set={{ st.id }}">{{ _("匯出成績 CSV") }}</a>
+    <a class="btn" href="/admin/sets/{{ st.id }}/ips">{{ _("IP 比對") }}</a>
     <a class="btn" href="/admin?set={{ st.id }}">{{ _("重新整理") }}</a>
   </div>
 </div>
@@ -38,7 +39,7 @@
       <td><a href="/admin/participant/{{ r.acc.id }}">{{ r.acc.participant_code or _("（未綁定）") }}</a>
           <span class="muted">{{ r.acc.username }}</span></td>
       <td>{% if r.att %}{{ r.att.first[11:16] }}{% if r.att.late %} <span class="{{ 'bad' if r.att.late >= 15 else 'muted' }}">{{ _("晚 {n} 分", n=r.att.late) }}</span>{% endif %}
-            <span class="muted" title="{{ _("IP（多個 IP 可能是換電腦或代登）") }}">{{ r.att.ip or '' }}{% if r.att.n_ip > 1 %} <b class="warn">+{{ r.att.n_ip - 1 }}</b>{% endif %}</span>
+            <span class="muted" title="{{ _("IP（多個 IP 可能是換電腦或代登）") }}">{{ r.att.ip or '' }}{% if r.att.n_ip > 1 %} <a href="/admin/sets/{{ st.id }}/ips"><b class="warn">+{{ r.att.n_ip - 1 }}</b></a>{% endif %}</span>
           {% elif r.acc.participant_code %}<span class="bad">{{ _("缺") }}</span>{% endif %}</td>
       {% for c in r.cells %}
         {% set cls = '' if c.score is none else ('full' if c.score >= c.total else ('part' if c.score > 0 else 'zero')) %}

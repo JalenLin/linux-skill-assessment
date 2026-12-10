@@ -200,6 +200,18 @@ def _summary(request: Request):
     return all_, cols, data, rows
 
 
+@router.get("/sets/{sid}/ips", response_class=HTMLResponse)
+async def set_ips(request: Request, sid: int):
+    """來源 IP 比對：一個帳號用了多個 IP、一個 IP 用了多個帳號"""
+    require_admin(request)
+    st = sets.get(sid)
+    if st is None:
+        return _back("/admin/sets", _("題組不存在"))
+    rep = sets.ip_report(st)
+    return _render(request, "admin/ips.html", {"st": st, "multi": [a for a in rep["accounts"] if len(a["ips"]) > 1],
+                                              "accounts": rep["accounts"], "shared": rep["shared"]})
+
+
 @router.get("/summary", response_class=HTMLResponse)
 async def summary_page(request: Request):
     require_admin(request)

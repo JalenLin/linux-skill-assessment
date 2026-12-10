@@ -9,6 +9,8 @@ Group=lsa
 WorkingDirectory=/opt/lsa
 Environment=LSA_CONFIG=/etc/lsa/config.yaml
 Environment=LANG=C.UTF-8
+# 選用：站台自己的環境變數（部署不會覆蓋），例如反向代理在別台主機時 FORWARDED_ALLOW_IPS=<代理 IP>
+EnvironmentFile=-/etc/lsa/env
 ExecStart=/opt/lsa/.venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 80 --proxy-headers --log-level info
 AmbientCapabilities=CAP_NET_BIND_SERVICE
 Restart=always

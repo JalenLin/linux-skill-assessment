@@ -231,6 +231,60 @@ def test_recycle_accounts(server, admin, person):
     assert "NEXT0001" in html and "stopped" in html
 
 
+def _from(server, ip: str, username: str, password: str):
+    """從另一個來源 IP（127.0.0.x，模擬另一台電腦）登入"""
+    import requests
+    from requests.adapters import HTTPAdapter
+
+    class Src(HTTPAdapter):
+        def init_poolmanager(self, *a, **kw):
+            kw["source_address"] = (ip, 0)
+            return super().init_poolmanager(*a, **kw)
+    s = requests.Session()
+    s.mount("http://", Src())
+    assert s.post(server + "/login", data={"username": username, "password": password},
+                  allow_redirects=False).status_code == 303
+    return s
+
+
+def test_ip_comparison(server, admin):
+    """IP 比對：A 的帳號被另一台電腦（.2）登入、又回到 A 的電腦；同一台電腦（.2）也登入了 B 的帳號"""
+    sid = admin.create_set("IP set", "practice")
+    admin.add_question(sid, Q)
+    accs = admin.generate("ipx", 3)
+    (ua, pa), (ub, pb), (uc, pc) = sorted(accs.items())
+    home = {ua: "127.0.0.5", ub: "127.0.0.3", uc: "127.0.0.4"}            # 各自的電腦
+    codes = {}
+    for i, (u, pw) in enumerate(sorted(accs.items())):
+        s = _from(server, home[u], u, pw)
+        codes[u] = f"IPX{i:04d}"
+        assert s.post(server + "/bind", data={"participant_code": codes[u], "participant_code2": codes[u]},
+                      allow_redirects=False).status_code == 303
+        s.get(f"{server}/s/{sid}")
+    _from(server, "127.0.0.2", ua, pa).get(f"{server}/s/{sid}")          # 別人的電腦登入 A
+    _from(server, "127.0.0.5", ua, pa).get(f"{server}/s/{sid}")          # 又回到 A 的電腦：來回切換
+    _from(server, "127.0.0.2", ub, pb).get(f"{server}/s/{sid}")          # 同一台別人的電腦登入 B
+
+    class P:
+        def __init__(self, u): self.code = codes[u]
+    a, b, c = P(ua), P(ub), P(uc)
+    html = admin.get(f"/admin/sets/{sid}/ips").text
+    shared = html.split("同一個 IP 有多個帳號", 1)[1].split("同一個帳號有多個 IP", 1)[0]
+    assert "127.0.0.2" in shared and a.code in shared and b.code in shared and c.code not in shared
+    multi = html.split("同一個帳號有多個 IP", 1)[1].split("全部參與者", 1)[0]
+    assert a.code in multi and b.code in multi and c.code not in multi
+    row_a = multi.split(a.code, 1)[1].split("</tr>", 1)[0]
+    assert '<b class="bad">2</b>' in row_a                                # .5 → .2 → .5：切換 2 次（比 IP 數多）
+    assert "127.0.0.4" in html.split("全部參與者", 1)[1]
+    assert f'href="/admin/sets/{sid}/ips"' in admin.get(f"/admin?set={sid}").text   # 成績總覽的連結
+    admin.s.cookies.set("lang", "en")
+    try:
+        text = visible_text(admin.get(f"/admin/sets/{sid}/ips").text)
+        assert not CJK.findall(text), sorted(set(re.findall(r"\S*[一-鿿]+\S*", text)))[:10]
+    finally:
+        admin.s.cookies.set("lang", "zh-TW")
+
+
 def test_check_cooldown(admin, person):
     sid = admin.create_set("Cooldown", "practice", cooldown_sec="60")
     admin.add_question(sid, Q)

@@ -165,6 +165,19 @@ The attendance column in the Score overview shows the number of IPs; one person 
 ## Score overview and participant page
 
 - **Score overview**: switch question sets at the top; shows the score matrix (per person, per question), total score, attendance, and environment status (▶ running, ■ stopped, … being created); can be exported to CSV
+- **IP comparison** (button at the top of the score overview; the "+N" in the attendance column links there too): compares
+  the source IPs of logins, set visits, question starts and terminal connections while the set is open, to spot
+  participants who hand their account to someone else
+  - **One IP, several accounts**: someone logged in to another person's account from the same computer
+  - **One account, several IPs**: each IP with its time range and count, the number of changes, and an expandable
+    timeline; more changes than IPs (e.g. A → B → A) means switching back and forth, shown in red, which is more
+    suspicious than a single change of computer
+  - If participants connect through the same NAT or proxy they all share one IP and this comparison doesn't work; behind
+    a reverse proxy, make the proxy send `X-Forwarded-For` (the service runs with `--proxy-headers`), otherwise every
+    request has the proxy's IP. By default only this machine (127.0.0.1) is trusted to send that header; if the proxy
+    runs on another host, create `/etc/lsa/env` in lsa-web containing `FORWARDED_ALLOW_IPS=<proxy IP>` and restart
+    the service (deploying doesn't overwrite that file). **Don't use `*`**: participants could then send the header
+    themselves and fake their IP
 - **Participant page** (click an ID to open it):
   - Instances: environments and status for each question in each question set
   - Timed attempts: "End now" (and reset the environment), "Reset attempts"

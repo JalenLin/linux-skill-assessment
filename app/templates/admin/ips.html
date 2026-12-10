@@ -1,0 +1,52 @@
+{% extends "admin/base.html" %}
+{% set KIND = {"login": _("登入"), "view": _("進入題組"), "start": _("開題"), "shell": _("終端機")} %}
+{% macro who(u) %}<a href="/admin/participant/{{ u.id }}">{{ u.code or u.username }}</a>{% if u.code %} <span class="muted">{{ u.username }}</span>{% endif %}{% endmacro %}
+{% block admin %}
+<div class="card">
+  <h2>{{ _("來源 IP 比對") }} <span class="muted" style="font-size:14px;font-weight:normal">{{ st.name }}</span>
+    <span style="float:right;font-size:14px;font-weight:normal"><a class="btn" href="/admin?set={{ st.id }}">{{ _("回成績總覽") }}</a></span></h2>
+  <p class="muted">{{ _("比對題組開放時間內的登入、進入題組、開題、連終端機的來源 IP。") }}
+    {{ _("一個 IP 有多個帳號：可能有人用同一台電腦登入別人的帳號。一個帳號有多個 IP：可能把帳號交給別人，或只是換了電腦；IP 來回切換比只換一次更可疑。") }}
+    {{ _("作答者經過同一個 NAT／代理上網時，大家的 IP 會相同，這個比對就沒有意義。") }}</p>
+</div>
+
+<div class="card">
+  <h2>{{ _("同一個 IP 有多個帳號（{n}）", n=shared|length) }}</h2>
+  {% if shared %}
+  <table>
+    <tr><th>IP</th><th>{{ _("帳號") }}</th><th>{{ _("第一次") }}</th><th>{{ _("最後") }}</th><th>{{ _("次數") }}</th></tr>
+    {% for x in shared %}{% for u in x.accounts %}
+    <tr>{% if loop.first %}<td rowspan="{{ x.accounts|length }}"><b class="warn">{{ x.ip }}</b></td>{% endif %}
+      <td>{{ who(u) }}</td><td class="muted">{{ u.first[5:16] }}</td><td class="muted">{{ u.last[5:16] }}</td><td>{{ u.n }}</td></tr>
+    {% endfor %}{% endfor %}
+  </table>
+  {% else %}<p class="muted">{{ _("沒有") }}</p>{% endif %}
+</div>
+
+<div class="card">
+  <h2>{{ _("同一個帳號有多個 IP（{n}）", n=multi|length) }}</h2>
+  {% if multi %}
+  <table>
+    <tr><th>{{ _("帳號") }}</th><th>{{ _("IP（第一次–最後 ×次數）") }}</th><th>{{ _("切換次數") }}</th><th>{{ _("時間軸") }}</th></tr>
+    {% for a in multi %}
+    <tr><td>{{ who(a) }}</td>
+      <td>{% for e in a.ips %}<div><code>{{ e.ip }}</code> <span class="muted">{{ e.first[11:16] }}–{{ e.last[11:16] }} ×{{ e.n }}</span></div>{% endfor %}</td>
+      <td title="{{ _("依時間順序 IP 改變的次數；比 IP 數多表示來回切換") }}">{% if a.switches > (a.ips|length) - 1 %}<b class="bad">{{ a.switches }}</b>{% else %}{{ a.switches }}{% endif %}</td>
+      <td><details><summary>{{ _("{n} 個時間點", n=a.events|length) }}</summary>
+        {% for ev in a.events %}<div class="muted">{{ ev.at[5:19] }} <code>{{ ev.ip }}</code> {{ KIND.get(ev.kind, ev.kind) }}{% if ev.qid %} {{ ev.qid }}{% endif %}</div>{% endfor %}
+      </details></td></tr>
+    {% endfor %}
+  </table>
+  {% else %}<p class="muted">{{ _("沒有") }}</p>{% endif %}
+</div>
+
+<div class="card">
+  <h2>{{ _("全部參與者（{n}）", n=accounts|length) }}</h2>
+  <table>
+    <tr><th>{{ _("帳號") }}</th><th>IP</th></tr>
+    {% for a in accounts %}
+    <tr><td>{{ who(a) }}</td><td>{% for e in a.ips %}<code>{{ e.ip }}</code>{% if not loop.last %}, {% endif %}{% endfor %}</td></tr>
+    {% endfor %}
+  </table>
+</div>
+{% endblock %}
