@@ -150,7 +150,8 @@ def test_login_attempts_limited(server, admin):
 
 def test_admin_allowed_sources(server, admin, person):
     """不在清單內的來源看不到後台（登入頁、已登入、不存在的頁面都一樣是 404），作答者頁面不受影響"""
-    save = lambda v: admin.post("/admin/settings", data={"site_title": "Linux 實作能力檢驗系統", "admin_allow": v,
+    save = lambda v: admin.post("/admin/settings", data={"site_title": "Linux 實作能力檢驗系統", "admin_allow": v, "max_running": "1",
+                                "idle_stop_min": "30", "max_instances": "1000",   # 沒帶的欄位會存成 1，影響後面的測試
                                 "code_pattern": "^[A-Za-z0-9]{4,20}$", "default_lang": "zh-TW"})
     p = person()
     out = {"X-Forwarded-For": "203.0.113.9"}       # 測試網站信任 127.0.0.1 的代理標頭
