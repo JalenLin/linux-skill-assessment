@@ -6,7 +6,7 @@
 {% block right %}
   {% if s.mode == 'practice' %}<span class="tag running">{{ _("練習") }}</span> ·{% endif %}
   {% if seconds_left is not none %}{{ _("剩餘") }} <span class="countdown" id="countdown" data-left="{{ seconds_left }}" data-home="{{ sbase }}">--:--:--</span> ·{% endif %}
-  {{ _("編號") }} {{ acc.participant_code }}
+  {% if acc.is_tester %}<span class="tag building">{{ _("測試帳號") }}</span> {{ acc.username }}{% else %}{{ _("編號") }} {{ acc.participant_code }}{% endif %}
 {% endblock %}
 {% block body %}
 <div class="work-wrap" id="wrap">

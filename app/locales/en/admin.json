@@ -443,5 +443,21 @@
  "沒有": "None",
  "第一次": "First",
  "終端機": "Terminal",
- "IP 比對": "IP comparison"
+ "IP 比對": "IP comparison",
+ "測試帳號": "Test account",
+ "設為測試帳號": "Make test account",
+ "取消測試帳號": "Unmark test account",
+ "把 {u} 設為測試帳號？它會看得到所有未公開的題組；會換新密碼。": "Make {u} a test account? It will see every hidden question set, and it gets a new password.",
+ "{u} 已綁定編號，不能設為測試帳號；請用沒發出去的帳號": "{u} is bound to an ID and can't be a test account; use an account that hasn't been handed out",
+ "{u} 正在回收，請等完成後再操作": "{u} is being recycled; try again when it finishes",
+ "{u} 已設為測試帳號，新密碼：{pw}": "{u} is now a test account. New password: {pw}",
+ "{u} 有試做紀錄，請用「回收帳號」清除（會一併取消測試帳號）": "{u} has trial records; use \"Recycle accounts\" to clear them (this also unmarks the test account)",
+ "{u} 已取消測試帳號": "{u} is no longer a test account",
+ "總分上限": "Total score cap",
+ "題目總分可以超過上限，讓作答者自己選題；總分最多計到上限。留空 = 不限。": "The questions can add up to more than the cap so participants choose which to do; the total counts up to the cap. Empty = no cap.",
+ "（最多計 {n} 分）": "(counted up to {n})",
+ "題目共 {raw} 分，總分最多計 {total} 分": "questions add up to {raw}; the total counts up to {total}",
+ "未封頂總分": "Total before the cap",
+ "未封頂總分(/{total})": "Total before cap (/{total})",
+ "總分上限必須是 0 以上的數字": "The total score cap must be a number of 0 or more"
 }

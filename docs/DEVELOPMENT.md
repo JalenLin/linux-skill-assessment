@@ -28,7 +28,7 @@ LSA_CONFIG=config.dev.yaml .venv/bin/uvicorn app.main:app --reload --port 8000
 | `app/admin.py` | 後台所有頁面與操作 |
 | `app/config.py` | 設定檔載入（`LSA_CONFIG`），所有設定與預設值 |
 | `app/db.py` | SQLite 結構、自動升級（migration）、系統設定預設值 |
-| `app/sets.py` | 題組：開放狀態、測驗時練習暫停、配分、出席計算 |
+| `app/sets.py` | 題組：開放狀態、測驗時練習暫停、測試帳號看得到的範圍、配分、總分上限、出席計算 |
 | `app/questions.py` | 題目包載入與驗證、zip 上傳、題目翻譯 |
 | `app/build.py` | 建置題目範本、自我測試（也可從指令列執行 `python -m app.build <qid>`）；多節點題每個節點各建一個範本 |
 | `app/instances.py` | 作答者環境生命週期：建立（linked clone）、啟動、暫停、重置、同時運作上限；多節點題以整組為單位、配置 VLAN、grader 開關 |

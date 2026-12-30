@@ -43,10 +43,12 @@
     <tr>
       <td><input type="checkbox" name="aid" value="{{ a.id }}" data-user="{{ a.username }}" form="recycle-form"></td>
       <td>{{ a.username }}</td><td><code>{{ a.init_password or '' }}</code></td>
-      <td>{% if a.participant_code %}<a href="/admin/participant/{{ a.id }}">{{ a.participant_code }}</a>{% else %}<span class="muted">—</span>{% endif %}</td>
+      <td>{% if a.participant_code %}<a href="/admin/participant/{{ a.id }}">{{ a.participant_code }}</a>{% elif a.is_tester %}<a class="tag building" href="/admin/participant/{{ a.id }}">{{ _("測試帳號") }}</a>{% else %}<span class="muted">—</span>{% endif %}</td>
       <td class="muted">{{ a.bound_at or '' }}</td><td>{{ a.note or '' }}</td>
       <td>
-        {% if a.participant_code %}<form class="inline" method="post" action="/admin/accounts/{{ a.id }}/unbind" onsubmit='return confirm({{ _("解除 {u} 的編號綁定？", u=a.username) | tojson }})'><button class="link">{{ _("解除綁定") }}</button></form> · {% endif %}
+        {% if a.participant_code %}<form class="inline" method="post" action="/admin/accounts/{{ a.id }}/unbind" onsubmit='return confirm({{ _("解除 {u} 的編號綁定？", u=a.username) | tojson }})'><button class="link">{{ _("解除綁定") }}</button></form> ·
+        {% elif a.is_tester %}<form class="inline" method="post" action="/admin/accounts/{{ a.id }}/untester"><button class="link">{{ _("取消測試帳號") }}</button></form> ·
+        {% else %}<form class="inline" method="post" action="/admin/accounts/{{ a.id }}/tester" onsubmit='return confirm({{ _("把 {u} 設為測試帳號？它會看得到所有未公開的題組；會換新密碼。", u=a.username) | tojson }})'><button class="link">{{ _("設為測試帳號") }}</button></form> · {% endif %}
         <form class="inline" method="post" action="/admin/accounts/{{ a.id }}/resetpw" onsubmit='return confirm({{ _("重設密碼？") | tojson }})'><button class="link">{{ _("重設密碼") }}</button></form> ·
         <form class="inline" method="post" action="/admin/accounts/{{ a.id }}/delete" onsubmit='return confirm({{ _("刪除帳號 {u} 與其檢查紀錄？", u=a.username) | tojson }})'><button class="link bad">{{ _("刪除") }}</button></form>
       </td>

@@ -3,13 +3,14 @@
 {% block nav %}{% if n_sets > 1 %}<a href="/">← {{ _("全部題組") }}</a>{% endif %}{% endblock %}
 {% block right %}
   {% if state == 'open' and seconds_left is not none %}{{ _("剩餘") }} <span class="countdown" id="countdown" data-left="{{ seconds_left }}">--:--:--</span> ·{% endif %}
-  {{ _("編號") }} {{ acc.participant_code }} · <a href="/logout">{{ _("登出") }}</a>
+  {% if acc.is_tester %}<span class="tag building">{{ _("測試帳號") }}</span> {{ acc.username }}{% else %}{{ _("編號") }} {{ acc.participant_code }}{% endif %} · <a href="/logout">{{ _("登出") }}</a>
 {% endblock %}
 {% block content %}
 {% set g = settings() %}
 {% if g.notice %}<div class="card">{{ g.notice | e | replace('\n', '<br>') | safe }}</div>{% endif %}
 {% if s.notice %}<div class="card">{{ s.notice | e | replace('\n', '<br>') | safe }}</div>{% endif %}
 {% set practice = s.mode == 'practice' %}
+{% if acc.is_tester %}<div class="card"><b class="warn">{{ _("測試帳號") }}</b>{{ _("：") }}{{ _("可以試做未公開或尚未開始的題組，成績不列入統計。") }}{% if not s.visible %} {{ _("這個題組目前未公開，一般作答者看不到。") }}{% endif %}</div>{% endif %}
 
 {% if state == 'unset' or state == 'before' %}
   <div class="card" style="text-align:center;padding:40px">
@@ -31,6 +32,8 @@
     {% elif state == 'closed' %}<p class="bad">{{ _("測驗時間已結束，以下為目前成績（最終成績以公告為準）。") }}</p>
     {% elif practice %}<p class="muted">{{ _("練習不計入測驗成績，可以重複檢查、重置環境多練幾次。") }}{% if s.end_at %} {{ _("開放到 {t}。", t=end.strftime('%m/%d %H:%M')) }}{% endif %}</p>
     {% else %}<p class="muted">{{ _("點選任一題開始作答，每題是獨立的環境。各題可自行決定順序，可隨時回來檢查。") }}</p>{% endif %}
+    {% if raw_total > total %}<p><b>{{ _("題目共 {raw} 分，總分最多計 {total} 分：可以自己選有把握的題目，不用全部做完。", raw='%g' % raw_total, total='%g' % total) }}</b>
+      {% if raw_got > got %}<span class="muted">{{ _("（各題合計 {n} 分）", n='%g' % raw_got) }}</span>{% endif %}</p>{% endif %}
     <div class="qlist">
     {% for r in rows %}
       <a class="qcard" {% if state == 'open' %}href="{{ sbase }}/q/{{ r.q.qid }}"{% endif %}>

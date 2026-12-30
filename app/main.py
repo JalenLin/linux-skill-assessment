@@ -108,12 +108,17 @@ async def _redir(_req, exc: Redirect):
     return RedirectResponse(exc.url, status_code=303)
 
 
+def _needs_bind(acc: dict) -> bool:
+    """測試帳號不需要綁定編號"""
+    return not acc["participant_code"] and not acc["is_tester"]
+
+
 def current_account(request: Request | WebSocket, require_bound: bool = True) -> dict:
     aid = request.session.get("aid")
     acc = db.one("SELECT * FROM accounts WHERE id=?", (aid,)) if aid else None
     if acc is None or request.session.get("gen", 0) != acc["session_gen"]:   # 帳號被回收後舊的登入失效
         raise Redirect("/login")
-    if require_bound and not acc["participant_code"]:
+    if require_bound and _needs_bind(acc):
         raise Redirect("/bind")
     return acc
 
@@ -129,9 +134,9 @@ def api_error(msg: str, code: int = 400) -> JSONResponse:
     return JSONResponse({"ok": False, "error": msg}, status_code=code)
 
 
-def _set_or_404(sid: int) -> dict:
+def _set_or_404(sid: int, acc: dict) -> dict:
     s = sets.get(sid)
-    if s is None or not s["visible"]:
+    if s is None or not sets.can_see(s, acc):
         raise Redirect("/")
     return s
 
@@ -174,7 +179,7 @@ async def login(request: Request, username: str = Form(...), password: str = For
     request.session["aid"] = acc["id"]
     request.session["gen"] = acc["session_gen"]
     log_activity(request, acc, None, "login")
-    return RedirectResponse("/" if acc["participant_code"] else "/bind", status_code=303)
+    return RedirectResponse("/bind" if _needs_bind(acc) else "/", status_code=303)
 
 
 @app.get("/logout")
@@ -186,7 +191,7 @@ async def logout(request: Request):
 @app.get("/bind", response_class=HTMLResponse)
 async def bind_page(request: Request):
     acc = current_account(request, require_bound=False)
-    if acc["participant_code"]:
+    if not _needs_bind(acc):
         return RedirectResponse("/", status_code=303)
     return templates.TemplateResponse(request, "bind.html", {"acc": acc, "error": None})
 
@@ -194,7 +199,7 @@ async def bind_page(request: Request):
 @app.post("/bind")
 async def bind(request: Request, participant_code: str = Form(...), participant_code2: str = Form(...)):
     acc = current_account(request, require_bound=False)
-    if acc["participant_code"]:
+    if not _needs_bind(acc):
         return RedirectResponse("/", status_code=303)
     sid = participant_code.strip()
     err = None
@@ -217,9 +222,9 @@ async def bind(request: Request, participant_code: str = Form(...), participant_
 async def home(request: Request):
     acc = current_account(request)
     active = sets.open_assessment()
-    if active:   # 測驗進行中直接進測驗
+    if active and not acc["is_tester"]:   # 測驗進行中直接進測驗（測試帳號仍可選別的題組）
         return RedirectResponse(f"/s/{active['id']}", status_code=303)
-    vis = sets.visible_sets()
+    vis = sets.visible_sets(acc)
     if len(vis) == 1:
         return RedirectResponse(f"/s/{vis[0]['id']}", status_code=303)
     items = []
@@ -231,8 +236,8 @@ async def home(request: Request):
             sc, t = grader.question_score(acc["id"], s, q)
             got += sc or 0
             total += t
-        items.append({"s": s, "state": sets.participant_state(s), "start": start, "end": end,
-                      "n": len(qs), "got": got, "total": total})
+        items.append({"s": s, "state": sets.participant_state(s, acc), "start": start, "end": end,
+                      "n": len(qs), "got": sets.capped(s, got), "total": sets.capped(s, total)})
     return templates.TemplateResponse(request, "home.html", {"acc": acc, "items": items})
 
 
@@ -250,8 +255,8 @@ def _question_rows(acc: dict, s: dict) -> list[dict]:
 @app.get("/s/{sid}", response_class=HTMLResponse)
 async def dashboard(request: Request, sid: int):
     acc = current_account(request)
-    s = _set_or_404(sid)
-    st = sets.participant_state(s)
+    s = _set_or_404(sid, acc)
+    st = sets.participant_state(s, acc)
     rows = _question_rows(acc, s) if st in ("open", "closed", "locked") else []
     if st == "open":
         log_activity(request, acc, sid, "view")
@@ -259,8 +264,9 @@ async def dashboard(request: Request, sid: int):
     total = sum(r["total"] for r in rows)
     start, end = sets.window(s)
     return templates.TemplateResponse(request, "dashboard.html", {
-        **_ctx(s), "acc": acc, "rows": rows, "state": st, "got": got, "total": total,
-        "start": start, "end": end, "n_sets": len(sets.visible_sets()),
+        **_ctx(s), "acc": acc, "rows": rows, "state": st, "got": sets.capped(s, got), "total": sets.capped(s, total),
+        "raw_got": got, "raw_total": total,
+        "start": start, "end": end, "n_sets": len(sets.visible_sets(acc)),
         "to_start": int((start - datetime.now()).total_seconds()) if start else 0,
     })
 
@@ -268,8 +274,8 @@ async def dashboard(request: Request, sid: int):
 @app.get("/s/{sid}/q/{qid}", response_class=HTMLResponse)
 async def question_page(request: Request, sid: int, qid: str):
     acc = current_account(request)
-    s = _set_or_404(sid)
-    q = _participant_question(s, qid) if sets.can_work(s) else None
+    s = _set_or_404(sid, acc)
+    q = _participant_question(s, qid) if sets.can_work(s, acc) else None
     if q is None:
         return RedirectResponse(f"/s/{sid}", status_code=303)
     score, total = grader.question_score(acc["id"], s, q)
@@ -283,8 +289,8 @@ async def question_page(request: Request, sid: int, qid: str):
 async def term_page(request: Request, sid: int, qid: str):
     """只有終端機的頁面（給「在新視窗開啟」用）"""
     acc = current_account(request)
-    s = _set_or_404(sid)
-    q = _participant_question(s, qid) if sets.can_work(s) else None
+    s = _set_or_404(sid, acc)
+    q = _participant_question(s, qid) if sets.can_work(s, acc) else None
     if q is None:
         return HTMLResponse(f"<p>{_('題組未開放或題目不存在。')}</p>", status_code=404)
     return templates.TemplateResponse(request, "term.html", {
@@ -301,9 +307,9 @@ def _api_target(request: Request, sid: int, qid: str):
     """回傳 (acc, set, question) 或 JSONResponse 錯誤"""
     acc = current_account(request)
     s = sets.get(sid)
-    if s is None or not s["visible"]:
+    if s is None or not sets.can_see(s, acc):
         return api_error(_("題組不存在"), 404)
-    if (why := sets.blocked_reason(s)):
+    if (why := sets.blocked_reason(s, acc)):
         return api_error(why)
     q = _participant_question(s, qid)
     if q is None:
@@ -361,7 +367,7 @@ async def api_reset(request: Request, sid: int, qid: str):
     attempts.touch(acc["id"], sid, qid)
     await instances.reset(acc, sid, q)
     attempts.touch(acc["id"], sid, qid)
-    log.info("reset %s set=%s %s", acc["participant_code"], sid, qid)
+    log.info("reset %s set=%s %s", acc["participant_code"] or acc["username"], sid, qid)
     return {"ok": True}
 
 
@@ -386,7 +392,7 @@ async def api_check(request: Request, sid: int, qid: str):
 async def api_runs(request: Request, sid: int, qid: str):
     acc = current_account(request)
     s = sets.get(sid)
-    q = _participant_question(s, qid) if s and s["visible"] else None
+    q = _participant_question(s, qid) if s and sets.can_see(s, acc) else None
     if q is None:
         return api_error(_("題目不存在"), 404)
     show = bool(s["show_detail"])
@@ -432,10 +438,10 @@ async def ws_shell(ws: WebSocket, sid: int, qid: str):
         await ws.close(code=4401)
         return
     s = sets.get(sid)
-    q = _participant_question(s, qid) if s and s["visible"] else None
+    q = _participant_question(s, qid) if s and sets.can_see(s, acc) else None
     inst = instances.get(acc["id"], sid, qid) if q else None
     await ws.accept()
-    blocked = (sets.blocked_reason(s) or _timed_block(acc, sid, qid)) if q else _("題目不存在")
+    blocked = (sets.blocked_reason(s, acc) or _timed_block(acc, sid, qid)) if q else _("題目不存在")
     if inst is None or inst["status"] != "running" or blocked:
         await ws.send_bytes(f"\r\n{blocked or _('環境尚未啟動。')}\r\n".encode())
         await ws.close()
@@ -448,7 +454,7 @@ async def ws_shell(ws: WebSocket, sid: int, qid: str):
 
     def still_open() -> str | None:
         cur = sets.get(sid)
-        why = sets.blocked_reason(cur) if cur else _("題組已刪除")
+        why = sets.blocked_reason(cur, acc) if cur else _("題組已刪除")
         if why:
             return (_("測驗時間結束，連線已關閉。") if cur and cur["mode"] == "assessment"
                     else _("{why}，連線已關閉。", why=why))

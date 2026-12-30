@@ -145,7 +145,7 @@ async def sweep() -> None:
         if st == "closed" and s and s["mode"] == "assessment":
             # 測驗結束：只結束作答，實例由測驗結束流程統一停止（保留給管理者查看）
             await expire(att, "set_end", reset=False)
-        elif st != "open" or not sets.can_work(s):
+        elif s is None or not sets.can_work(s, db.one("SELECT * FROM accounts WHERE id=?", (att["account_id"],))):
             loop.create_task(expire(att, "closed"))
         elif seconds_left(att) <= 0:
             loop.create_task(expire(att, "timeout"))

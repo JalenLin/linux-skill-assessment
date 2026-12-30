@@ -49,7 +49,7 @@ def lock(aids: list[int]) -> list[Plan]:
                           acc["password_hash"] if acc["password_hash"] != LOCKED else "",
                           rows, [(r["set_id"], r["qid"]) for r in rows]))
         with db.tx() as conn:
-            conn.execute("UPDATE accounts SET participant_code=NULL, bound_at=NULL, password_hash=?, "
+            conn.execute("UPDATE accounts SET participant_code=NULL, bound_at=NULL, is_tester=0, password_hash=?, "
                          "session_gen=session_gen+1 WHERE id=?", (LOCKED, aid))
             for t in ("check_runs", "attempts", "activity"):
                 conn.execute(f"DELETE FROM {t} WHERE account_id=?", (aid,))

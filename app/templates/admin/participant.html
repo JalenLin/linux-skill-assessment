@@ -2,7 +2,7 @@
 {% block admin %}
 <p><a href="/admin">← {{ _("總覽") }}</a></p>
 <div class="card">
-  <h2>{{ acc.participant_code or _("（未綁定）") }} <span class="muted" style="font-size:14px">{{ acc.username }}</span></h2>
+  <h2>{% if acc.is_tester %}{{ _("測試帳號") }}{% else %}{{ acc.participant_code or _("（未綁定）") }}{% endif %} <span class="muted" style="font-size:14px">{{ acc.username }}</span></h2>
   <h3>{{ _("實例") }}</h3>
   <table>
     <tr><th>{{ _("題組") }}</th><th>{{ _("題目") }}</th><th>VMID</th><th>IP</th><th>{{ _("狀態") }}</th><th>{{ _("最後使用") }}</th></tr>

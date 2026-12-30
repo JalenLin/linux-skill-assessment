@@ -46,6 +46,18 @@ Participant accounts are **issued in advance**: the administrator generates acco
   - It runs in the background (progress at the top of the page); the accounts can't log in until it finishes, and
     accounts with a check in progress can't be recycled
   - Prewarming again takes about 8 seconds per machine, like prewarming instances
+- **Test account**: to try a question set before making it visible, click "**Make test account**" on an account that
+  hasn't been handed out (it gets a new password, shown at the top of the page).
+  - It needs no ID, and can see and work on question sets that are **hidden, not started or have no time set**.
+    Participants still can't see them, the assessment doesn't start, and nobody's practice is paused
+  - Its scores are left out of the score overview, practice summary, IP comparison and exports, and it is skipped by
+    prewarming and final grading. Click "Test account" to see its records
+  - The same limits as participants: no work after the set's end time, practice is paused while another assessment is
+    running, and time limits and attempt counts apply
+  - An account bound to an ID can't be a test account. A test account sees every hidden question, so **keep its password
+    private**; it is left off the login slips
+  - Afterwards, use "**Recycle accounts**" (with the prewarm option unchecked) to clear its environments and records and
+    turn it back into an ordinary account
 
 > Accounts are bound to IDs, and scores and attendance are organized by ID. It is a good idea to generate a few spare accounts.
 
@@ -91,6 +103,7 @@ Changes that are not saved yet are highlighted in yellow; if you press another s
 | Visible to participants | Unchecked = draft, hidden from participants |
 | Set notice | Shown to participants above the question list |
 | Scoring policy | **Best score per question** / **Latest check per question** / **Only the final grading after the end** (timed questions always use the best score within the answering time) |
+| Total score cap | The questions may add up to more than the cap, so participants choose the ones they're confident in. E.g. 20 questions × 7 = 140 points with a cap of 100: 15 correct questions is full marks. Participants see a note; totals in the score overview, practice summary and CSV stop at the cap, and the CSV adds a "Total before cap" column. Empty = no cap |
 | Check cooldown | Minimum number of seconds between two checks |
 | Participants can see whether each check item passed | When off, participants see only the total score; recommended on for practice, as needed for assessments |
 | Block pasting in the terminal | Ctrl+V, right-click, and drag-and-drop are all blocked; the server side also discards and logs them |
@@ -134,7 +147,7 @@ The attendance column in the Score overview shows the number of IPs; one person 
 
 - [ ] All assessment questions show "self-test passed"
 - [ ] Create the assessment question set: questions, points, time, scoring policy, whether to block pasting
-- [ ] Do a complete run-through with a test account (open a question, answer, check, view scores)
+- [ ] Before making the set visible, do a complete run-through with a [test account](#accounts) (open a question, answer, check, view scores)
 - [ ] Give lsa-web a static IP and change the admin password (see [INSTALL.md](INSTALL.md#7-network-setup-before-an-assessment))
 - [ ] Generate and print participant accounts
 

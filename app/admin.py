@@ -102,7 +102,7 @@ def _pick_set(request: Request) -> dict | None:
 
 def _score_matrix(st: dict):
     qs = sets.questions_of(st["id"])
-    accs = db.query("SELECT * FROM accounts ORDER BY participant_code IS NULL, participant_code, username")
+    accs = db.query("SELECT * FROM accounts WHERE is_tester=0 ORDER BY participant_code IS NULL, participant_code, username")
     inst_map = {(r["account_id"], r["qid"]): r
                 for r in db.query("SELECT * FROM instances WHERE set_id=?", (st["id"],))}
     scores, totals = grader.set_scores(st, qs)
@@ -118,9 +118,9 @@ def _score_matrix(st: dict):
         at = att.get(a["id"])
         if at:
             at["late"] = sets.late_minutes(st, at["first"])
-        rows.append({"acc": a, "cells": cells, "got": got, "att": at})
-    total = sum(totals.values())
-    return qs, rows, total
+        rows.append({"acc": a, "cells": cells, "got": sets.capped(st, got), "raw": got, "att": at})
+    raw_total = sum(totals.values())
+    return qs, rows, sets.capped(st, raw_total), raw_total
 
 
 @router.get("", response_class=HTMLResponse)
@@ -134,13 +134,13 @@ async def overview(request: Request):
             "n_questions": len(qs), "n_ready": sum(1 for q in qs if q in ready),
             "n_accounts": db.one("SELECT COUNT(*) n FROM accounts")["n"],
             "n_bound": db.one("SELECT COUNT(*) n FROM accounts WHERE participant_code IS NOT NULL")["n"]})
-    qs, rows, total = _score_matrix(st)
+    qs, rows, total, raw_total = _score_matrix(st)
     counts = {r["status"]: r["n"] for r in db.query(
         "SELECT status, COUNT(*) n FROM instances WHERE set_id=? GROUP BY status", (st["id"],))}
     queue = db.one("SELECT COUNT(*) n FROM check_runs WHERE status IN ('queued','running')")["n"]
     start, end = sets.window(st)
     return _render(request, "admin/overview.html", {
-        "st": st, "all_sets": sets.all_sets(), "qs": qs, "rows": rows, "total": total, "counts": counts,
+        "st": st, "all_sets": sets.all_sets(), "qs": qs, "rows": rows, "total": total, "raw_total": raw_total, "counts": counts,
         "queue": queue, "state": sets.state(st), "start": start, "end": end,
         "bound": sum(1 for r in rows if r["acc"]["participant_code"]),
         "present": sum(1 for r in rows if r["att"]),
@@ -153,12 +153,14 @@ async def scores_csv(request: Request):
     st = _pick_set(request)
     if st is None:
         return _back("/admin/sets", _("請先建立題組"))
-    qs, rows, total = _score_matrix(st)
+    qs, rows, total, raw_total = _score_matrix(st)
+    has_cap = raw_total > total   # 有總分上限時，另外列出未封頂的分數
     buf = io.StringIO()
     buf.write("\ufeff")  # Excel 開啟中文不亂碼
     w = csv.writer(buf)
     w.writerow([_("編號"), _("帳號"), _("出席"), _("首次進入"), _("最後活動"), _("晚到(分)"), "IP", _("檢查次數")]
-               + [f"{q.qid} {q.title_in()}" for q in qs] + [_("總分(/{total})", total=f"{total:g}")])
+               + [f"{q.qid} {q.title_in()}" for q in qs] + [_("總分(/{total})", total=f"{total:g}")]
+               + ([_("未封頂總分(/{total})", total=f"{raw_total:g}")] if has_cap else []))
     for r in rows:
         if not r["acc"]["participant_code"]:
             continue
@@ -167,7 +169,7 @@ async def scores_csv(request: Request):
                     at.get("first", ""), at.get("last", ""), "" if at.get("late") is None else at["late"],
                     at.get("ip") or "", at.get("n_checks", "")]
                    + [("" if c["score"] is None else f"{c['score']:g}") for c in r["cells"]]
-                   + [f"{r['got']:g}"])
+                   + [f"{r['got']:g}"] + ([f"{r['raw']:g}"] if has_cap else []))
     return Response(buf.getvalue(), media_type="text/csv; charset=utf-8",
                     headers={"Content-Disposition":
                              f"attachment; filename=scores-set{st['id']}-{datetime.now():%Y%m%d-%H%M}.csv"})
@@ -178,7 +180,7 @@ def _summary(request: Request):
     chosen = request.query_params.getlist("sets")
     all_ = sorted(sets.all_sets(), key=lambda x: (x["start_at"] or "9999", x["id"]))
     cols = [x for x in all_ if (str(x["id"]) in chosen if chosen else x["mode"] == "practice")]
-    accs = db.query("SELECT * FROM accounts WHERE participant_code IS NOT NULL ORDER BY participant_code")
+    accs = db.query("SELECT * FROM accounts WHERE participant_code IS NOT NULL AND is_tester=0 ORDER BY participant_code")
     data = []
     for st in cols:
         qs = sets.questions_of(st["id"])
@@ -188,9 +190,9 @@ def _summary(request: Request):
         for a in accs:
             vals = [scores.get((a["id"], q.qid)) for q in qs]
             at = att.get(a["id"])
-            per[a["id"]] = {"score": sum(v or 0 for v in vals), "present": bool(at),
+            per[a["id"]] = {"score": sets.capped(st, sum(v or 0 for v in vals)), "present": bool(at),
                             "late": sets.late_minutes(st, at["first"]) if at else None}
-        data.append({"s": st, "total": sum(totals.values()), "per": per,
+        data.append({"s": st, "total": sets.capped(st, sum(totals.values())), "per": per,
                      "n_present": sum(1 for v in per.values() if v["present"])})
     rows = []
     for a in accs:
@@ -294,11 +296,13 @@ async def sets_create(request: Request, name: str = Form(...), mode: str = Form(
     src = sets.get(int(copy_from)) if copy_from.isdigit() else None
     practice = mode == "practice"
     sid = db.execute(
-        "INSERT INTO qsets(name,mode,visible,score_policy,show_detail,block_paste,cooldown_sec) VALUES(?,?,?,?,?,?,?)",
+        "INSERT INTO qsets(name,mode,visible,score_policy,show_detail,block_paste,cooldown_sec,score_cap) "
+        "VALUES(?,?,?,?,?,?,?,?)",
         (name.strip() or "未命名題組", mode, 0,
          "best", 1 if practice else (src["show_detail"] if src else 1),
          0 if practice else (src["block_paste"] if src else 0),
-         10 if practice else (src["cooldown_sec"] if src else 30)))
+         10 if practice else (src["cooldown_sec"] if src else 30),
+         src["score_cap"] if src else 0))
     if src:
         db.execute("INSERT INTO set_questions(set_id,qid,enabled,sort_order,points_json,time_limit_min,max_attempts) "
                    "SELECT ?,qid,enabled,sort_order,points_json,time_limit_min,max_attempts "
@@ -323,7 +327,8 @@ async def set_detail(request: Request, sid: int):
     items.sort(key=lambda i: (not i["e"]["enabled"], i["e"]["sort_order"], i["q"].qid))
     included = [i for i in items if i["e"]["enabled"]]
     n_bound = db.one("SELECT COUNT(*) n FROM accounts WHERE participant_code IS NOT NULL")["n"]
-    n_inst = db.one("SELECT COUNT(*) n FROM instances WHERE set_id=?", (sid,))["n"]
+    n_inst = db.one("SELECT COUNT(*) n FROM instances i JOIN accounts a ON a.id=i.account_id "
+                    "WHERE i.set_id=? AND a.is_tester=0", (sid,))["n"]   # 預先建立的進度不含測試帳號
     times_ok = st["mode"] == "practice" or bool(st["start_at"] and st["end_at"])
     progress = {
         "settings_ok": times_ok,
@@ -390,13 +395,20 @@ async def set_save(request: Request, sid: int):
     start, end = str(f.get("start_at") or ""), str(f.get("end_at") or "")
     if start and end and end <= start:
         return _back(f"/admin/sets/{sid}", _("結束時間必須晚於開始時間"))
+    try:
+        cap = float(str(f.get("score_cap") or "0").strip() or 0)
+        if not 0 <= cap < 1e6:
+            raise ValueError
+    except ValueError:
+        return _back(f"/admin/sets/{sid}", _("總分上限必須是 0 以上的數字"))
     policy = f.get("score_policy") if f.get("score_policy") in ("best", "latest", "final") else "best"
     db.execute(
         "UPDATE qsets SET name=?, mode=?, visible=?, start_at=?, end_at=?, score_policy=?, show_detail=?, "
-        "block_paste=?, cooldown_sec=?, notice=?, sort_order=? WHERE id=?",
+        "block_paste=?, cooldown_sec=?, notice=?, score_cap=?, sort_order=? WHERE id=?",
         (str(f.get("name") or st["name"]).strip(), mode, int(f.get("visible") == "on"), start, end, policy,
          int(f.get("show_detail") == "on"), int(f.get("block_paste") == "on"),
-         max(0, int(f.get("cooldown_sec") or 0)), str(f.get("notice") or ""), int(f.get("sort_order") or 0), sid))
+         max(0, int(f.get("cooldown_sec") or 0)), str(f.get("notice") or ""), cap,
+         int(f.get("sort_order") or 0), sid))
     msg = _("已儲存")
     if mode == "assessment" and (not start or not end):
         msg += _("（測驗題組需要設定開始與結束時間，作答者才能作答）")
@@ -484,7 +496,7 @@ async def set_prewarm(request: Request, sid: int):
         return _back("/admin/sets", _("題組不存在"))
     form = await request.form()
     if form.get("all_accounts"):
-        accs = db.query("SELECT * FROM accounts")
+        accs = db.query("SELECT * FROM accounts WHERE is_tester=0")
     else:   # 預設只為已綁定編號的帳號建立（沒發出去的帳號不佔儲存空間）
         accs = db.query("SELECT * FROM accounts WHERE participant_code IS NOT NULL")
     qs = [q for q in sets.questions_of(sid) if instances.template_for(q.qid)]
@@ -736,7 +748,7 @@ async def accounts_csv(request: Request):
 @router.get("/accounts/print", response_class=HTMLResponse)
 async def accounts_print(request: Request):
     require_admin(request)
-    accs = db.query("SELECT * FROM accounts WHERE participant_code IS NULL ORDER BY username")
+    accs = db.query("SELECT * FROM accounts WHERE participant_code IS NULL AND is_tester=0 ORDER BY username")
     return _render(request, "admin/accounts_print.html", {"accs": accs})
 
 
@@ -782,6 +794,22 @@ async def account_action(request: Request, aid: int, action: str):
         pw = random_password()
         db.execute("UPDATE accounts SET password_hash=?, init_password=? WHERE id=?", (hash_password(pw), pw, aid))
         return _back("/admin/accounts", _("{u} 新密碼：{pw}", u=acc['username'], pw=pw))
+    if action == "tester":
+        if acc["participant_code"]:   # 作答者正在用的帳號：標記後會看到未公開的題目，成績也會消失
+            return _back("/admin/accounts", _("{u} 已綁定編號，不能設為測試帳號；請用沒發出去的帳號", u=acc['username']))
+        if acc["password_hash"] == recycle.LOCKED:
+            return _back("/admin/accounts", _("{u} 正在回收，請等完成後再操作", u=acc['username']))
+        # 換新密碼並登出：原本的帳密紙條可能已經發出去
+        pw = random_password()
+        db.execute("UPDATE accounts SET is_tester=1, password_hash=?, init_password=?, session_gen=session_gen+1 "
+                   "WHERE id=? AND participant_code IS NULL", (hash_password(pw), pw, aid))
+        return _back("/admin/accounts", _("{u} 已設為測試帳號，新密碼：{pw}", u=acc['username'], pw=pw))
+    if action == "untester":
+        if any(db.one(f"SELECT 1 FROM {t} WHERE account_id=? AND set_id IS NOT NULL", (aid,))
+               for t in ("check_runs", "attempts", "activity")):   # 試做紀錄會變成下一個人的成績
+            return _back("/admin/accounts", _("{u} 有試做紀錄，請用「回收帳號」清除（會一併取消測試帳號）", u=acc['username']))
+        db.execute("UPDATE accounts SET is_tester=0, session_gen=session_gen+1 WHERE id=?", (aid,))
+        return _back("/admin/accounts", _("{u} 已取消測試帳號", u=acc['username']))
     if action == "delete":
         if db.one("SELECT 1 FROM instances WHERE account_id=?", (aid,)):
             return _back("/admin/accounts", _("此帳號還有實例，請先刪除實例"))
@@ -956,7 +984,7 @@ async def final_grading(request: Request, sid: int):
     qs = {q.qid: q for q in sets.questions_of(sid) if not attempts.is_timed(sid, q.qid)}
     # 只校驗作答者真的開過（或檢查過）的環境；預先建立但沒碰過的不用啟動，該題本來就是 0 分
     rows = db.query(
-        "SELECT i.qid, a.* FROM instances i JOIN accounts a ON a.id=i.account_id WHERE i.set_id=? AND ("
+        "SELECT i.qid, a.* FROM instances i JOIN accounts a ON a.id=i.account_id WHERE i.set_id=? AND a.is_tester=0 AND ("
         " EXISTS (SELECT 1 FROM activity x WHERE x.account_id=i.account_id AND x.set_id=i.set_id AND x.qid=i.qid"
         "         AND x.kind IN ('start','shell'))"
         " OR EXISTS (SELECT 1 FROM check_runs c WHERE c.account_id=i.account_id AND c.set_id=i.set_id"

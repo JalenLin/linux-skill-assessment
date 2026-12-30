@@ -28,7 +28,7 @@ after making changes, deploy to the test machine with `./deploy/deploy.sh`.
 | `app/admin.py` | All admin pages and actions |
 | `app/config.py` | Config file loading (`LSA_CONFIG`), all settings and defaults |
 | `app/db.py` | SQLite schema, automatic upgrades (migrations), System settings defaults |
-| `app/sets.py` | Question sets: open status, pausing practice during an assessment, points, attendance calculation |
+| `app/sets.py` | Question sets: open status, pausing practice during an assessment, what test accounts can see, points, total score cap, attendance calculation |
 | `app/questions.py` | Question package loading and validation, zip upload, question translations |
 | `app/build.py` | Building question templates and self-tests (can also run from the command line: `python -m app.build <qid>`); multi-node questions get one template per node |
 | `app/instances.py` | Participant environment lifecycle: create (linked clone), start, suspend, reset, concurrent running limit; multi-node groups as a unit, VLAN allocation, grader on/off |

@@ -23,6 +23,8 @@ def test_db_upgrade_v1_to_latest(appdb, tmp_path, monkeypatch):
             qid TEXT NOT NULL, vmid INTEGER UNIQUE NOT NULL, kind TEXT NOT NULL, ip TEXT NOT NULL,
             status TEXT NOT NULL DEFAULT 'stopped', template_version TEXT, created_at TEXT, last_access TEXT,
             UNIQUE(account_id, set_id, qid));
+        CREATE TABLE qsets (id INTEGER PRIMARY KEY, name TEXT NOT NULL, mode TEXT NOT NULL DEFAULT 'practice');
+        INSERT INTO qsets(name) VALUES ('s');
         INSERT INTO accounts(id, username, password_hash) VALUES (1, 'u', 'x');
         INSERT INTO instances(account_id, set_id, qid, vmid, kind, ip) VALUES (1, 1, 'q', 10000, 'lxc', '10.10.1.2');
         PRAGMA user_version=1;
@@ -32,9 +34,11 @@ def test_db_upgrade_v1_to_latest(appdb, tmp_path, monkeypatch):
     monkeypatch.setattr(appdb, "DB_PATH", old)
     appdb.init()
     conn = sqlite3.connect(old)
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == appdb.SCHEMA_VERSION == 3
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == appdb.SCHEMA_VERSION == 5
     assert "vlans" in {r[1] for r in conn.execute("PRAGMA table_info(instances)")}
     assert "session_gen" in {r[1] for r in conn.execute("PRAGMA table_info(accounts)")}   # 第 3 版
+    assert conn.execute("SELECT is_tester FROM accounts").fetchall() == [(0,)]             # 第 4 版
+    assert conn.execute("SELECT score_cap FROM qsets").fetchall() == [(0,)]                # 第 5 版
     tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     assert {"instance_nodes", "template_nodes"} <= tables
     assert conn.execute("SELECT vmid, vlans FROM instances").fetchall() == [(10000, None)]   # 資料保留

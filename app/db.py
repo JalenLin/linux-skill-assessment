@@ -12,7 +12,7 @@ DB_PATH = cfg.data_path / "lsa.db"
 
 # 資料庫結構版本（PRAGMA user_version）。
 # 改結構時：SCHEMA 改成最新版（給新安裝），SCHEMA_VERSION + 1，並在 MIGRATIONS 加上從上一版升級的 SQL。
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 5
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS accounts (
@@ -24,6 +24,7 @@ CREATE TABLE IF NOT EXISTS accounts (
     bound_at TEXT,
     note TEXT,
     session_gen INTEGER NOT NULL DEFAULT 0,  -- 加 1 就讓這個帳號所有已登入的 session 失效（回收帳號）
+    is_tester INTEGER NOT NULL DEFAULT 0,    -- 測試帳號：可試做未公開／未開始的題組，不列入成績與出席
     created_at TEXT DEFAULT (datetime('now','localtime'))
 );
 CREATE TABLE IF NOT EXISTS settings (
@@ -42,6 +43,7 @@ CREATE TABLE IF NOT EXISTS qsets (            -- 題組：測驗 / 練習
     block_paste INTEGER NOT NULL DEFAULT 0,
     cooldown_sec INTEGER NOT NULL DEFAULT 30,
     notice TEXT NOT NULL DEFAULT '',
+    score_cap REAL NOT NULL DEFAULT 0,       -- 總分上限（作答者自行選題，超過的不計）；0 = 不限
     sort_order INTEGER NOT NULL DEFAULT 0,
     created_at TEXT DEFAULT (datetime('now','localtime'))
 );
@@ -138,6 +140,8 @@ CREATE INDEX IF NOT EXISTS idx_activity_sa ON activity(set_id, account_id);
 MIGRATIONS: dict[int, str] = {
     2: "ALTER TABLE instances ADD COLUMN vlans TEXT",   # instance_nodes / template_nodes 由 SCHEMA 建立
     3: "ALTER TABLE accounts ADD COLUMN session_gen INTEGER NOT NULL DEFAULT 0",
+    4: "ALTER TABLE accounts ADD COLUMN is_tester INTEGER NOT NULL DEFAULT 0",
+    5: "ALTER TABLE qsets ADD COLUMN score_cap REAL NOT NULL DEFAULT 0",
 }
 
 

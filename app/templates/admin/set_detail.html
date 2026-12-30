@@ -10,7 +10,7 @@
       {% if st.start_at or st.end_at %}{{ (st.start_at or '…') | replace('T', ' ') }} ～ {{ (st.end_at or '…') | replace('T', ' ') }}
       {% elif is_assess %}<span class="warn">{{ _("測驗需要設定開始與結束時間") }}</span>{% else %}{{ _("一直開放") }}{% endif %}</li>
     <li><b class="{{ 'ok' if pg.n_included else 'muted' }}">{{ '✓' if pg.n_included else '☐' }}</b>
-      <a href="#questions">{{ _("題目") }}</a>{{ _("：") }}{% if pg.n_included %}{{ _("已納入 {n} 題，共 {pts} 分", n=pg.n_included, pts='%g' % total) }}
+      <a href="#questions">{{ _("題目") }}</a>{{ _("：") }}{% if pg.n_included %}{{ _("已納入 {n} 題，共 {pts} 分", n=pg.n_included, pts='%g' % total) }}{% if st.score_cap %} {{ _("（最多計 {n} 分）", n='%g' % st.score_cap) }}{% endif %}
       {% if pg.n_unbuilt %}<span class="warn">{{ _("（其中 {n} 題範本未建置）", n=pg.n_unbuilt) }}</span>{% endif %}
       {% else %}{{ _("還沒有納入題目") }}{% endif %}</li>
     <li><b class="{{ 'ok' if pg.visible else 'muted' }}">{{ '✓' if pg.visible else '☐' }}</b>
@@ -54,6 +54,8 @@
       </select>
       <p class="muted">{{ _("單題限時的題目一律取作答時間內的最高分。") }}</p>
     </div>
+    <div><label>{{ _("總分上限") }}</label><input type="number" name="score_cap" value="{{ '%g' % st.score_cap if st.score_cap else '' }}" min="0" step="0.5" placeholder="{{ _("不限") }}">
+      <p class="muted">{{ _("題目總分可以超過上限，讓作答者自己選題；總分最多計到上限。留空 = 不限。") }}</p></div>
     <div><label>{{ _("檢查冷卻時間（秒）") }}</label><input type="number" name="cooldown_sec" value="{{ st.cooldown_sec }}" min="0"></div>
     <div>
       <label><input type="checkbox" name="show_detail" {{ 'checked' if st.show_detail }}> {{ _("作答者可看到每個檢查項目是否通過") }}</label>
@@ -71,7 +73,7 @@
 </form>
 
 <div class="card" id="questions">
-  <h2>{{ _("2. 題目") }} <span class="muted" style="font-size:14px;font-weight:normal">{{ _("已納入的合計 {n} 分", n='%g' % total) }}</span></h2>
+  <h2>{{ _("2. 題目") }} <span class="muted" style="font-size:14px;font-weight:normal">{{ _("已納入的合計 {n} 分", n='%g' % total) }}{% if st.score_cap %} {{ _("（最多計 {n} 分）", n='%g' % st.score_cap) }}{% endif %}</span></h2>
   <p class="muted">{{ _("勾選「納入」的題目會出現在這個題組。改完按最下面的「儲存題目設定」，整張表一次儲存。單題限時 0 = 不限時（在題組開放時間內自由作答）；次數 0 = 不限。") }}</p>
   {% set fsel = "#set-questions" %}{% set fstate = true %}{% include "admin/_qfilter.html" %}
   <div class="actions" style="margin-top:0">

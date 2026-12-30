@@ -285,6 +285,151 @@ def test_ip_comparison(server, admin):
         admin.s.cookies.set("lang", "zh-TW")
 
 
+def test_tester_account(server, admin, person):
+    """測試帳號：不綁編號就能試做未公開的測驗；別人看不到、練習不受影響、成績不列入任何統計"""
+    student = person("tstu")
+    u, old_pw = next(iter(admin.generate("tester", 1).items()))
+    aid = admin.account_id(u)
+    spare = next(iter(admin.generate("tspare", 1)))
+    old = Participant(server, u, old_pw)                              # 標記前就登入的人
+    # 已綁定編號的帳號不能標記
+    assert "已綁定編號" in flash(admin.post(f"/admin/accounts/{admin.account_id(student.username)}/tester"))
+    assert "已設為測試帳號" in flash(admin.post(f"/admin/accounts/{aid}/tester"))
+    pw = admin.accounts()[u]["password"]
+    assert pw != old_pw                                              # 舊紙條上的密碼失效、舊登入被登出
+    assert old.get("/", allow_redirects=False).headers["location"] == "/login"
+    assert f"<code>{u}</code>" not in (slips := admin.get("/admin/accounts/print").text) and f"<code>{spare}</code>" in slips
+    tester = Participant(server, u, pw)
+
+    prac = admin.create_set("tester-prac")
+    admin.add_question(prac, Q)
+    exam = admin.create_set("tester-exam", "assessment", visible=None, start_at=t(days=3), end_at=t(days=3, hours=2))
+    admin.add_question(exam, Q)
+    notime = admin.create_set("tester-notime", "assessment", visible=None)   # 還沒設定時間的草稿
+    admin.add_question(notime, Q2)
+    done = admin.create_set("tester-done", "practice", visible=None, start_at=t(days=-2), end_at=t(days=-1))
+    admin.add_question(done, Q)
+
+    # 作答者：看不到，直接打網址或 API 也不行；測試帳號：看得到、不用綁定
+    assert "tester-exam" not in student.get("/").text
+    assert student.get(f"/s/{exam}", allow_redirects=False).status_code == 303
+    assert not student.api(exam, Q, "start")["ok"]
+    home = tester.get("/", allow_redirects=False)
+    assert home.status_code == 200 and "tester-exam" in home.text and "None" not in visible_text(home.text)
+    page = tester.get(f"/s/{exam}").text
+    assert "這個題組目前未公開" in page and f"/s/{exam}/q/{Q}" in page
+
+    # 測試帳號完整試做：開題、終端機、檢查
+    assert tester.api(exam, Q, "start")["ok"]
+    assert u in tester.get(f"/s/{exam}/q/{Q}").text
+    term = tester.terminal(exam, Q)
+    term.read(timeout=2)
+    term.send("mock-pass\r")
+    term.read(timeout=2)
+    term.close()
+    r = tester.check(exam, Q)
+    assert r["status"] == "done" and r["score"] == r["max_score"] > 0
+    assert tester.api(notime, Q2, "start")["ok"]
+    assert not tester.api(done, Q, "start")["ok"]                    # 已結束的題組和作答者一樣不能作答
+    assert student.api(prac, Q, "start")["ok"]                       # 別人的練習沒有被暫停
+
+    # 不列入：成績總覽、匯出、IP 比對、預先建立；作答者頁仍查得到
+    for path in (f"/admin?set={exam}", f"/admin/scores.csv?set={exam}", f"/admin/sets/{exam}/ips",
+                 f"/admin/summary?sets={exam}", f"/admin/summary.csv?sets={exam}"):
+        assert u not in admin.get(path).text, path
+    assert "tester-exam" in admin.get(f"/admin/participant/{aid}").text
+    admin.post(f"/admin/sets/{prac}/prewarm", data={"all_accounts": "on"})
+    def prac_users():
+        rows = re.findall(r"<tr>.*?</tr>", admin.get("/admin/instances").text, re.S)
+        return {m for r in rows if "tester-prac" in r for m in re.findall(r"/admin/participant/(\d+)", r)}
+    sid2 = str(admin.account_id(spare))
+    for _i in range(40):
+        if sid2 in prac_users():
+            break
+        time.sleep(0.5)
+    assert sid2 in prac_users() and str(aid) not in prac_users()     # 未綁定的一般帳號有建立，測試帳號沒有
+
+    # 真的測驗進行中：作答者被導向測驗，測試帳號仍看得到列表，但練習一樣暫停
+    live = admin.create_set("tester-live", "assessment", start_at=t(minutes=-5), end_at=t(hours=1))
+    admin.add_question(live, Q2)
+    assert student.get("/", allow_redirects=False).headers["location"] == f"/s/{live}"
+    assert tester.get("/", allow_redirects=False).status_code == 200
+    assert not tester.api(prac, Q, "start")["ok"]
+    admin.save_set(live, name="tester-live", mode="assessment", start_at=t(hours=-2), end_at=t(minutes=-1))
+    # 最終校驗不含測試帳號
+    admin.save_set(exam, name="tester-exam", mode="assessment", start_at=t(hours=-2), end_at=t(minutes=-1))
+    assert " 0 " in flash(admin.post(f"/admin/sets/{exam}/final"))
+
+    # 英文介面沒有漏翻
+    tester.get("/lang/en")
+    en = tester.get(f"/s/{notime}").text.replace("tester-notime", "")
+    assert "Test account" in en and not CJK.search(visible_text(en).replace("hello-two", "")), visible_text(en)
+
+    # 有試做紀錄：不能直接取消，回收後恢復成一般帳號
+    assert "回收帳號" in flash(admin.post(f"/admin/accounts/{aid}/untester"))
+    admin.post("/admin/accounts/recycle", data={"aid": str(aid), "confirm": "RECYCLE", "new_password": "on"})
+    for _i in range(30):
+        npw = admin.accounts()[u]["password"]
+        if npw != pw:
+            break
+        time.sleep(1)
+    again = Participant(server, u, npw)
+    assert again.get("/", allow_redirects=False).headers["location"] == "/bind"
+    # 沒有紀錄的可以直接取消
+    admin.post(f"/admin/accounts/{aid}/tester")
+    assert "已取消測試帳號" in flash(admin.post(f"/admin/accounts/{aid}/untester"))
+    for sid, name in ((prac, "tester-prac"), (exam, "tester-exam"), (notime, "tester-notime"),
+                      (done, "tester-done"), (live, "tester-live")):
+        admin.delete_set(sid, name)
+
+
+def test_score_cap(admin, person):
+    """總分上限：題目合計超過上限時，各處總分都封頂；CSV 另列未封頂總分"""
+    p = person("cap")
+    prac = admin.create_set("cap-set", score_cap="12")
+    for q in (Q, Q2):
+        admin.add_question(prac, q)                              # 各 10 分，合計 20
+    page = p.get(f"/s/{prac}").text
+    assert "題目共 20 分，總分最多計 12 分" in page and "<b>0</b> / 12</span>" in page
+
+    def solve(q):
+        assert p.api(prac, q, "start")["ok"]
+        term = p.terminal(prac, q)
+        term.read(timeout=1)
+        term.send("mock-pass\r")
+        term.read(timeout=1)
+        term.close()
+        assert p.check(prac, q)["score"] == 10
+
+    solve(Q)
+    assert _scores(admin, prac)[p.code][-2:] == ["10", "10"]      # 還沒到上限：照實計
+    solve(Q2)
+    page = p.get(f"/s/{prac}").text
+    assert "<b>12</b> / 12</span>" in page and "（各題合計 20 分）" in page
+    rows = list(csv.reader(io.StringIO(admin.get(f"/admin/scores.csv?set={prac}").text.lstrip("\ufeff"))))
+    assert rows[0][-2:] == ["總分(/12)", "未封頂總分(/20)"]
+    assert next(r for r in rows if r[0] == p.code)[-2:] == ["12", "20"]
+    ov = admin.get(f"/admin?set={prac}").text
+    assert "<b>12</b>" in ov and "(20)</span>" in ov and "總分最多計 12 分" in ov
+    rows = list(csv.reader(io.StringIO(admin.get(f"/admin/summary.csv?sets={prac}").text.lstrip("\ufeff"))))
+    assert rows[0][4] == "cap-set 得分(/12)" and next(r for r in rows if r[0] == p.code)[-1] == "12"
+
+    # 複製題組沿用上限；不合法的值不會存；清空 = 不限，畫面和 CSV 恢復原樣
+    r = admin.post("/admin/sets/create", data={"name": "cap-copy", "mode": "assessment", "copy_from": str(prac)})
+    copy = int(re.search(r"/admin/sets/(\d+)", r.headers["location"]).group(1))
+    assert 'name="score_cap" value="12"' in admin.get(f"/admin/sets/{copy}").text
+    for bad in ("abc", "-1", "nan"):
+        assert "總分上限必須是" in flash(admin.save_set(prac, name="cap-set", score_cap=bad))
+    en = admin.get(f"/admin/sets/{copy}", cookies={"lang": "en"}).text
+    assert "Total score cap" in en and "(counted up to 12)" in en
+    admin.save_set(prac, name="cap-set", score_cap="")
+    page = p.get(f"/s/{prac}").text
+    assert "<b>20</b> / 20</span>" in page and "最多計" not in page
+    assert "未封頂" not in admin.get(f"/admin/scores.csv?set={prac}").text
+    admin.delete_set(copy, "cap-copy")
+    admin.delete_set(prac, "cap-set")
+
+
 def test_check_cooldown(admin, person):
     sid = admin.create_set("Cooldown", "practice", cooldown_sec="60")
     admin.add_question(sid, Q)

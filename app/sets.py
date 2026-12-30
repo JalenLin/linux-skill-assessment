@@ -70,29 +70,42 @@ def open_assessment() -> dict | None:
     return None
 
 
-def participant_state(s: dict) -> str:
-    """作答者看到的狀態：hidden / locked / unset / before / open / closed"""
-    if not s["visible"]:
+def can_see(s: dict, acc: dict | None = None) -> bool:
+    """這個帳號看不看得到題組：未公開的題組只有測試帳號看得到"""
+    return bool(s["visible"] or (acc and acc["is_tester"]))
+
+
+def participant_state(s: dict, acc: dict | None = None) -> str:
+    """作答者看到的狀態：hidden / locked / unset / before / open / closed
+    測試帳號不受「未公開」「未設定時間」「尚未開始」限制；已結束、測驗進行中暫停練習則和一般作答者相同。"""
+    if not can_see(s, acc):
         return "hidden"
     st = state(s)
+    if acc and acc["is_tester"] and st in ("unset", "before"):
+        st = "open"
     if st == "open" and s["mode"] == "practice" and open_assessment():
         return "locked"
     return st
 
 
-def can_work(s: dict) -> bool:
-    return participant_state(s) == "open"
+def can_work(s: dict, acc: dict | None = None) -> bool:
+    return participant_state(s, acc) == "open"
 
 
-def blocked_reason(s: dict) -> str | None:
-    st = participant_state(s)
+def blocked_reason(s: dict, acc: dict | None = None) -> str | None:
+    st = participant_state(s, acc)
     return None if st == "open" else _({
         "hidden": "題組未開放", "locked": "測驗進行中，練習暫停開放", "unset": "題組尚未設定時間",
         "before": "尚未開始", "closed": "開放時間已結束"}[st])
 
 
-def visible_sets() -> list[dict]:
-    return [s for s in all_sets() if s["visible"]]
+def visible_sets(acc: dict | None = None) -> list[dict]:
+    return [s for s in all_sets() if can_see(s, acc)]
+
+
+def capped(s: dict, points: float) -> float:
+    """套用題組的總分上限（得分、滿分都用這個算）；沒設上限就原樣回傳"""
+    return min(points, s["score_cap"]) if s["score_cap"] else points
 
 
 # ---------------- 題組內的題目 ----------------
@@ -153,7 +166,7 @@ def ip_report(s: dict) -> dict:
     rows = db.query(
         "SELECT a.account_id, a.at, a.ip, a.kind, a.qid, c.username, c.participant_code FROM activity a "
         "JOIN accounts c ON c.id=a.account_id "
-        "WHERE a.ip IS NOT NULL AND a.at>=? AND a.at<? AND (a.set_id=? OR (a.set_id IS NULL AND a.kind='login' "
+        "WHERE c.is_tester=0 AND a.ip IS NOT NULL AND a.at>=? AND a.at<? AND (a.set_id=? OR (a.set_id IS NULL AND a.kind='login' "
         "AND a.account_id IN (SELECT account_id FROM activity WHERE set_id=?))) ORDER BY a.at, a.id",
         (start, end, s["id"], s["id"]))
     accounts: dict[int, dict] = {}

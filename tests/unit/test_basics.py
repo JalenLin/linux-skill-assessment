@@ -49,3 +49,22 @@ def test_settings_defaults_and_override(appdb):
     assert appdb.get_setting("notice") == "hello"
     assert appdb.all_settings()["notice"] == "hello"
     appdb.set_setting("notice", "")
+
+
+def test_db_upgrade_adds_tester_column(tmp_path, monkeypatch):
+    """已部署的資料庫（版本 3）升級後：原有帳號保留，而且都不是測試帳號"""
+    import sqlite3
+    from app import db
+    path = tmp_path / "old.db"
+    old = "".join(x for x in db.SCHEMA.splitlines(True) if "is_tester" not in x and "score_cap" not in x)
+    conn = sqlite3.connect(path)
+    conn.executescript(old + "PRAGMA user_version=3; INSERT INTO accounts(username,password_hash) VALUES('lab001','x');"
+                       "INSERT INTO qsets(name) VALUES('old');")
+    conn.close()
+    monkeypatch.setattr(db, "DB_PATH", path)
+    db.init()
+    db.init()                                                        # 再啟動一次不會重複升級
+    row = db.one("SELECT username, is_tester FROM accounts")
+    assert row == {"username": "lab001", "is_tester": 0}
+    assert db.one("SELECT score_cap FROM qsets")["score_cap"] == 0       # 原有題組不限總分
+    assert db.query("PRAGMA user_version")[0]["user_version"] == db.SCHEMA_VERSION

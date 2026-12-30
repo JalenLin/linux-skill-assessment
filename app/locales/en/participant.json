@@ -152,5 +152,11 @@
  "改用主控台": "Use console",
  "本題使用主控台連線（不經過網路）。登入帳號 {user}，預設密碼 user。": "This question uses the console (it does not go through the network). Log in as {user}; the default password is user.",
  "這台機器不提供終端機。": "This machine does not offer a terminal.",
- "評分程式無法登入部分機器（root SSH 被修改？）—那幾台的項目以 0 分計，可重置本題": "The grader cannot log in to some machines (root SSH changed?). Their items score 0; you can reset the question."
+ "評分程式無法登入部分機器（root SSH 被修改？）—那幾台的項目以 0 分計，可重置本題": "The grader cannot log in to some machines (root SSH changed?). Their items score 0; you can reset the question.",
+ "測試帳號": "Test account",
+ "：": ": ",
+ "可以試做未公開或尚未開始的題組，成績不列入統計。": "You can try hidden question sets and sets that haven't started; your scores aren't counted.",
+ "這個題組目前未公開，一般作答者看不到。": "This question set is hidden; participants can't see it.",
+ "題目共 {raw} 分，總分最多計 {total} 分：可以自己選有把握的題目，不用全部做完。": "The questions add up to {raw} points and your total counts up to {total}: pick the ones you're confident in; you don't have to do them all.",
+ "（各題合計 {n} 分）": "(all questions: {n})"
 }
