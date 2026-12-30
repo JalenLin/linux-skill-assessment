@@ -26,6 +26,8 @@ HERE = Path(__file__).parent
 templates = Jinja2Templates(directory=HERE / "templates")
 templates.env.globals["settings"] = db.all_settings
 templates.env.globals["_"] = i18n.gettext
+templates.env.globals["TYPE_TAGS"] = questions.TYPE_TAGS
+templates.env.globals["type_tags"] = questions.type_tags
 templates.env.globals["tr_stored"] = i18n.translate_stored
 templates.env.globals["tr_lines"] = i18n.translate_lines
 templates.env.globals["lang"] = i18n.current

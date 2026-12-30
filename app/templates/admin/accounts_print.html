@@ -1,14 +1,43 @@
 {% extends "base.html" %}
 {% block header %}{% endblock %}
 {% block content %}
-<p class="noprint"><button onclick="print()">{{ _("列印") }}</button> <span class="muted">{{ _("只列出尚未綁定編號的帳號") }}</span></p>
+<div class="noprint">
+  <p><button onclick="print()">{{ _("列印") }}</button> <span class="muted">{{ _("只列出尚未綁定編號的帳號") }}</span></p>
+  <p>{{ _("紙條上的網址：") }}
+    <input type="text" id="url" size="32" placeholder="{{ _("留空 = 印空白橫線，現場公布") }}">
+    <button type="button" id="url-here">{{ _("用目前網址") }}</button></p>
+</div>
 <div class="print-grid">
 {% for a in accs %}
   <div><b>{{ tr_stored(settings().site_title) }}</b><br>
-    {{ _("網址：") }}<code id="u{{ loop.index }}"></code><br>
+    {{ _("網址：") }}<code class="slip-url"></code><br>
     {{ _("帳號：") }}<code>{{ a.username }}</code><br>
     {{ _("密碼：") }}<code>{{ a.init_password }}</code></div>
 {% endfor %}
 </div>
-<script>document.querySelectorAll('[id^=u]').forEach(e => e.textContent = location.origin);</script>
+<script>
+(function () {
+  // 網址記在瀏覽器（下次列印沿用）；第一次預設為目前網址。留空就印一條橫線（提前列印、現場 IP 還不知道時）
+  var KEY = "lsa-print-url", input = document.getElementById("url");
+  var saved = localStorage.getItem(KEY);
+  if (saved !== null && saved.charAt(0) === "{") {   // 舊版存的 {"mode": here/custom/blank, "custom": ...}
+    try {
+      var old = JSON.parse(saved);
+      saved = old.mode === "blank" ? "" : old.mode === "custom" ? (old.custom || "") : null;
+    } catch (e) { saved = null; }
+  }
+  input.value = saved === null ? location.origin : saved;
+  function update() {
+    var text = input.value.trim();
+    document.querySelectorAll(".slip-url").forEach(function (e) {
+      e.textContent = text;
+      e.classList.toggle("slip-blank", text === "");
+    });
+    localStorage.setItem(KEY, input.value);
+  }
+  input.addEventListener("input", update);
+  document.getElementById("url-here").addEventListener("click", function () { input.value = location.origin; update(); });
+  update();
+})();
+</script>
 {% endblock %}

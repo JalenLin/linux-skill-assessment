@@ -6,7 +6,7 @@
 # in the order written (r1: eth1 = lan, eth2 = dmz). Every participant's group has its own VLAN per network,
 # so all groups use the same IPs. See docs/en/QUESTIONS.md "Multi-node questions".
 title: The client cannot reach the DMZ web server (example multi-container question)
-tags: [network, routing, firewall, multi-node, example]
+tags: ["troubleshooting", "network", "routing", "firewall", "multi-node", "example"]
 type: lxc            # default for nodes; a node can override it with type: vm
 lang: en
 resources:           # defaults for every node; a node can override cores / memory / swap / disk

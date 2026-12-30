@@ -382,6 +382,16 @@ def _parse_group(meta: dict, kind: str, resources: dict, terminal: str,
 TAG_MAX = 30
 
 
+# 題目類型：用固定的標籤表示，後台顯示成彩色的類型（一題可以有多種）
+TYPE_TAGS = {"troubleshooting": "除錯題", "setup": "設定題", "query": "查詢題"}
+
+
+def type_tags(tags: list[str]) -> list[str]:
+    """標籤裡屬於題目類型的部分（小寫，依 TYPE_TAGS 的順序）"""
+    low = {t.lower() for t in tags}
+    return [t for t in TYPE_TAGS if t in low]
+
+
 def parse_tags(v) -> tuple[list[str], str | None]:
     """question.yaml 的 tags：list 或逗號分隔字串 → 去空白、去重複（保留順序）"""
     if v is None:

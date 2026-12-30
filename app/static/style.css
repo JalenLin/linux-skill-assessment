@@ -93,6 +93,7 @@ body.work { height: 100vh; display: flex; flex-direction: column; overflow: hidd
 .matrix .full { background: #dafbe1; } .matrix .part { background: #fff8c5; } .matrix .zero { background: #ffebe9; }
 .print-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; }
 .print-grid div { border: 1px dashed #999; padding: 14px; font-size: 16px; page-break-inside: avoid; }
+.slip-blank { display: inline-block; min-width: 12em; border-bottom: 1px solid #333; background: none; }
 @media print { header.top, .noprint { display: none; } main { margin: 0; max-width: none; } }
 
 /* 可調整比例 / 終端機新視窗 */
@@ -156,6 +157,11 @@ summary.rec-row:hover { background: rgba(127, 127, 127, .08); }
   border: 1px solid rgba(127, 127, 127, .35); background: transparent; color: inherit; cursor: pointer; text-decoration: none; margin: 2px 4px 2px 0; }
 .qf-tag.on { background: #0969da; border-color: #0969da; color: #fff; }
 .qtag:hover, .qf-tag:hover { border-color: #0969da; }
+.qtype { font-weight: 600; margin-right: 6px; vertical-align: middle; }
+.qtype-troubleshooting { color: #cf222e; border-color: #cf222e; }
+.qtype-setup { color: #1a7f37; border-color: #1a7f37; }
+.qtype-query { color: #8250df; border-color: #8250df; }
+.qf-tag.on { color: #fff; }
 .qtags-edit { margin: 4px 0 8px; }
 .qtags-edit details { display: inline-block; margin-left: 6px; vertical-align: middle; }
 .qtags-edit details[open] { display: block; margin-left: 0; }

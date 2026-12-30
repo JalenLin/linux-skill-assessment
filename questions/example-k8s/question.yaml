@@ -4,7 +4,7 @@
 # all groups can use the same IPs and hostnames — the cluster is built once in the template.
 # See docs/en/QUESTIONS.md "Multi-node questions".
 title: Worker w2 is NotReady (example multi-node question)
-tags: [kubernetes, multi-node, example]
+tags: ["troubleshooting", "kubernetes", "multi-node", "example"]
 type: vm             # default for nodes; a node can override it with type: lxc
 lang: en
 networks:            # question networks; each one is a separate VLAN (a switch) per participant

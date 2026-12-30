@@ -50,12 +50,13 @@ def _back(url: str, msg: str = "") -> RedirectResponse:
 
 
 def _all_tags(qs) -> list[str]:
-    """題庫裡所有標籤（不分大小寫去重複，依字母排序）"""
+    """題庫裡所有標籤（不分大小寫去重複；題目類型排最前面，其餘依字母排序）"""
     seen: dict[str, str] = {}
     for q in qs:
         for t in q.tags:
             seen.setdefault(t.lower(), t)
-    return sorted(seen.values(), key=str.lower)
+    order = list(questions.TYPE_TAGS)
+    return sorted(seen.values(), key=lambda t: (order.index(t.lower()) if t.lower() in order else len(order), t.lower()))
 
 
 def _spawn(coro) -> None:

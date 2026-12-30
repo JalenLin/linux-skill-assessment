@@ -20,11 +20,11 @@
 {% set q = it.q %}
 <div class="card" id="q-{{ q.qid }}" data-q="{{ q.qid }}" data-tags="{{ q.tags | map('lower') | list | tojson | forceescape }}"
      data-search="{{ (q.qid ~ ' ' ~ q.title ~ ' ' ~ q.title_in() ~ ' ' ~ q.tags | join(' ')) | lower }}">
-  <h2><a href="/admin/questions/{{ q.qid }}">{{ q.title_in() }}</a>
+  <h2>{% for t in type_tags(q.tags) %}<a href="#" class="qtag qtype qtype-{{ t }}" data-tag="{{ t }}">{{ _(TYPE_TAGS[t]) }}</a>{% endfor %}<a href="/admin/questions/{{ q.qid }}">{{ q.title_in() }}</a>
     <span class="muted" style="font-size:14px;font-weight:normal">{{ q.qid }} · {{ 'LXC' if q.kind == 'lxc' else 'VM' }}
       · {{ q.resources.cores }}C/{{ q.resources.memory }}MB · {{ _("作答者實例 {n}", n=it.n_inst) }}</span></h2>
   <form class="qtags-edit" method="post" action="/admin/questions/{{ q.qid }}/tags">
-    {% for t in q.tags %}<a href="#" class="qtag" data-tag="{{ t | lower }}">{{ t }}</a>{% else %}<span class="muted">{{ _("沒有標籤") }}</span>{% endfor %}
+    {% for t in q.tags if t | lower not in TYPE_TAGS %}<a href="#" class="qtag" data-tag="{{ t | lower }}">{{ t }}</a>{% else %}{% if not q.tags %}<span class="muted">{{ _("沒有標籤") }}</span>{% endif %}{% endfor %}
     <details><summary class="muted">{{ _("編輯標籤") }}</summary>
       <div class="actions" style="align-items:center">
         <input type="text" name="tags" value="{{ q.tags | join(', ') }}" placeholder="systemd, network" style="max-width:360px">

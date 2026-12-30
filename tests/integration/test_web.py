@@ -430,6 +430,21 @@ def test_score_cap(admin, person):
     admin.delete_set(prac, "cap-set")
 
 
+def test_print_slips_url_choice(admin, tmp_path):
+    """列印帳密紙條：網址可以改（預設目前網址，留空印橫線：提前列印、現場 IP 不同時用），每張紙條一個網址欄位"""
+    import shutil, subprocess
+    admin.generate("slip", 2)
+    html = admin.get("/admin/accounts/print").text
+    assert 'id="url"' in html and 'id="url-here"' in html
+    assert html.count('class="slip-url"') >= 2 and "slip001" in html
+    if shutil.which("node"):                                              # 內嵌的程式至少語法正確
+        js = html.split("<script>\n(function", 1)[1].split("</script>", 1)[0]
+        f = tmp_path / "slip.js"
+        f.write_text("(function" + js)
+        r = subprocess.run(["node", "--check", str(f)], capture_output=True, text=True)
+        assert r.returncode == 0, r.stderr
+
+
 def test_check_cooldown(admin, person):
     sid = admin.create_set("Cooldown", "practice", cooldown_sec="60")
     admin.add_question(sid, Q)
@@ -673,6 +688,18 @@ def test_tags_edit_filter_and_bulk(admin):
     text = z.read(yml).decode()
     assert 'tags: ["network", "入門"]' in text and "# " in text                 # 註解還在
     assert admin.get(f"/admin/questions/{Q2}/status.json").json()["template"]["status"] == "ready"   # 不需要重建
+
+    # 題目類型：顯示中文名稱、排在篩選列最前面，一般標籤裡不重複；英文介面顯示英文
+    admin.post(f"/admin/questions/{Q2}/tags", data={"tags": "network, Setup, query"})
+    typed = admin.create_set("Typed", "practice")
+    for path in ("/admin/questions", f"/admin/sets/{typed}"):
+        page = admin.get(path).text
+        row = re.search(rf'data-q="{Q2}".*?(?=data-q="|\Z)', page, re.S).group(0)
+        assert re.findall(r'class="qtag qtype qtype-(\w+)" data-tag="\w+">([^<]+)<', row) == [("setup", "設定題"), ("query", "查詢題")]
+        assert re.findall(r'class="qtag" data-tag="(\w+)"', row) == ["network"]
+        assert re.findall(r'class="qf-tag[^"]*" data-tag="(\w+)"', page)[:3] == ["troubleshooting", "setup", "query"]
+    assert ">Setup</a>" in admin.get(f"/admin/sets/{typed}", cookies={"lang": "en"}).text
+    admin.delete_set(typed, "Typed")
 
     r = admin.post(f"/admin/questions/{Q2}/tags", data={"tags": "a, " + "z" * 31})
     assert "標籤未儲存" in flash(r)

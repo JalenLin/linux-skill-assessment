@@ -87,8 +87,8 @@
     <tr data-q="{{ q.qid }}" data-in="{{ 1 if it.e.enabled else 0 }}" data-tags="{{ q.tags | map('lower') | list | tojson | forceescape }}"
         data-search="{{ (q.qid ~ ' ' ~ q.title ~ ' ' ~ q.title_in() ~ ' ' ~ q.tags | join(' ')) | lower }}">
       <td><input type="hidden" name="qid" value="{{ q.qid }}"><input type="checkbox" class="inc" name="inc_{{ q.qid }}" {{ 'checked' if it.e.enabled }} aria-label="{{ _("納入") }}"></td>
-      <td><b>{{ q.title_in() }}</b><br><span class="muted">{{ q.qid }} · {{ 'LXC' if q.kind == 'lxc' else 'VM' }}{% if it.n_inst %} · {{ _("實例 {n}", n=it.n_inst) }}{% endif %}</span>
-        {% for t in q.tags %}<a href="#" class="qtag" data-tag="{{ t | lower }}">{{ t }}</a>{% endfor %}</td>
+      <td>{% for t in type_tags(q.tags) %}<a href="#" class="qtag qtype qtype-{{ t }}" data-tag="{{ t }}">{{ _(TYPE_TAGS[t]) }}</a>{% endfor %}<b>{{ q.title_in() }}</b><br><span class="muted">{{ q.qid }} · {{ 'LXC' if q.kind == 'lxc' else 'VM' }}{% if it.n_inst %} · {{ _("實例 {n}", n=it.n_inst) }}{% endif %}</span>
+        {% for t in q.tags if t | lower not in TYPE_TAGS %}<a href="#" class="qtag" data-tag="{{ t | lower }}">{{ t }}</a>{% endfor %}</td>
       <td>{% if it.ready %}<span class="tag running">ready</span>{% else %}<a class="tag" href="/admin/questions#q-{{ q.qid }}">{{ _("未建置") }}</a>{% endif %}</td>
       <td><input class="small" type="number" name="sort_{{ q.qid }}" value="{{ it.e.sort_order }}"></td>
       <td><input class="small" type="number" name="time_{{ q.qid }}" min="0" value="{{ it.e.time_limit_min or 0 }}"></td>

@@ -32,7 +32,9 @@ Admin panel URL: `http://<lsa-web IP>/admin`. You can switch the interface langu
 Participant accounts are **issued in advance**: the administrator generates accounts and prints slips to hand out to participants, and each participant enters their ID to bind it on first login.
 
 - **Generate accounts**: prefix + count + starting number, e.g. `p001`–`p060`, with random 8-character passwords
-- **Print login slips**: several accounts per sheet; cut them apart and hand them out to participants
+- **Print login slips**: several accounts per sheet; cut them apart and hand them out to participants. The address on the
+  slips defaults to this address; change it to the static IP or domain participants will use, or **leave it empty for a
+  blank line** (printing ahead when the on-site address isn't known yet). The setting is remembered in the browser
 - **Import CSV**: `username,password[,participant_code][,note]`; an empty password is generated randomly; if an ID is given, the account is bound immediately
 - **Export CSV**: includes initial passwords and binding status
 - Per-row actions: **Unbind** (when a participant bound the wrong ID), **Reset password**, **Delete**
@@ -74,6 +76,8 @@ Participant accounts are **issued in advance**: the administrator generates acco
   question bank page, which rewrites that question's `question.yaml` directly (nothing else in the file, including comments, changes;
   exported zips include it; no rebuild needed). If you keep questions in git, sync web edits back to your copy, or the next
   `push-questions.sh` will overwrite them with your local version. Only administrators see tags
+- **Question type**: the tags `troubleshooting`, `setup` and `query` appear as a coloured "Troubleshooting", "Setup" or "Lookup"
+  in front of the title (question bank and the set's question table) and come first in the tag filter. A question can have several
 
 > Rebuilding a template does **not** affect instances already handed out to participants (they were cloned from the old template).
 > To make participants use the new version, you must delete that question set's instances (they are recreated the next time a participant opens the question).
