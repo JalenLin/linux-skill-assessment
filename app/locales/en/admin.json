@@ -465,5 +465,10 @@
  "題目共 {raw} 分，總分最多計 {total} 分": "questions add up to {raw}; the total counts up to {total}",
  "未封頂總分": "Total before the cap",
  "未封頂總分(/{total})": "Total before cap (/{total})",
- "總分上限必須是 0 以上的數字": "The total score cap must be a number of 0 or more"
+ "總分上限必須是 0 以上的數字": "The total score cap must be a number of 0 or more",
+ "允許開啟後台的來源（IP 或網段，用逗號分隔）": "Sources allowed to open the admin site (IPs or networks, comma-separated)",
+ "空白 = 不限制。不在清單內的來源看不到後台（包括登入頁），作答者頁面不受影響。你目前的 IP：{ip}": "Blank = no restriction. Other sources can't see the admin site, including its login page; participant pages are unaffected. Your current IP: {ip}",
+ "允許開啟後台的來源格式錯誤，設定沒有儲存": "Invalid list of sources allowed to open the admin site; settings were not saved",
+ "允許的來源不包含你目前的 IP（{ip}），設定沒有儲存": "The allowed sources don't include your current IP ({ip}); settings were not saved",
+ "登入失敗次數過多，請 {n} 分鐘後再試": "Too many failed logins. Try again in {n} min"
 }

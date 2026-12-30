@@ -183,8 +183,7 @@ See [QUESTIONS.md](QUESTIONS.md) for how to write questions.
   questions. Participants' terminals disconnect when the network changes, so do it before the assessment
 - Deploying (`deploy.sh`) needs Internet access from lsa-web's outside NIC (Python packages); building question
   templates needs Internet access on the PVE host through `UP_BR`
-- If you need HTTPS or a domain name, put a reverse proxy (nginx, Caddy, etc.) in front, and **make sure WebSocket (`/ws/`) is forwarded too**;
-  the service already runs with `--proxy-headers`
+- (Optional) For HTTPS, a domain name, or participants connecting from the Internet, see [REVERSE_PROXY.md](REVERSE_PROXY.md); not needed on an internal network
 - **Change the admin password**: edit `admin_password` in `/root/lsa/config.yaml` on the PVE host,
   run `./pve-setup.sh config` to put it into lsa-web, then run `pct exec 100 -- systemctl restart lsa`
 - To allow only the assessment venue's network segment to reach lsa-web, you can restrict access in the PVE firewall or on the campus network equipment
@@ -245,4 +244,6 @@ To restore: stop the service, put `lsa.db` back, change its owner back to `lsa`,
 - lsa-web's internal-network interface (eth1) only allows outbound connections (participant environments cannot reach any service on the web server)
 - The PVE API token only has permissions on the pool `lsa` and the designated storage; it cannot touch other VMs
 - Participants have sudo in their own environments; grading verifies from the outside, from lsa-web, as much as possible (see QUESTIONS.md)
+- Failed logins are limited: 10 wrong passwords within 5 minutes from one source IP for one account pause logging in (see [OPERATIONS.md](OPERATIONS.md))
+- Before exposing the website to the Internet, follow [REVERSE_PROXY.md](REVERSE_PROXY.md): restrict the admin site, use HTTPS, and let lsa-web see real source IPs
 - Secret files: `/root/lsa/*` (PVE), `/etc/lsa/*` (lsa-web); do not put them in git

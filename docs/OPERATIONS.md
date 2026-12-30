@@ -157,6 +157,15 @@ free -m; uptime                                        # 記憶體、負載
 
 - PVE 主機 `/root/lsa/admin_password`；或改 `config.yaml` 後 `./pve-setup.sh config` 再重啟網站
 
+**登入時出現「登入失敗次數過多」**
+
+- 同一個來源 IP 對同一個帳號，5 分鐘內輸入錯誤 10 次就會暫停登入，最多等 5 分鐘；同一間教室的其他帳號、其他來源不受影響
+- 作答者不想等：在「帳號」頁重設密碼，會立即解除。管理者帳號：等幾分鐘，或重啟網站
+
+**後台變成 404（換了網路，IP 不在「允許開啟後台的來源」內）**
+
+- 在 PVE 主機上清除限制，不用重啟：`pct exec 100 -- sqlite3 /var/lib/lsa/data/lsa.db "DELETE FROM settings WHERE key='admin_allow'"`
+
 ## 已知限制
 
 - 單台 PVE 主機；不支援叢集分散

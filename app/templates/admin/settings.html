@@ -20,6 +20,8 @@
       </select>
       <p class="muted">{{ _("作答者和管理者都可以在右上角自行切換語言。") }}</p></div>
     <div><label>{{ _("編號格式（正規表示式）") }}</label><input type="text" name="code_pattern" value="{{ s.code_pattern }}"></div>
+    <div><label>{{ _("允許開啟後台的來源（IP 或網段，用逗號分隔）") }}</label><input type="text" name="admin_allow" value="{{ s.admin_allow }}" placeholder="10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16">
+      <p class="muted">{{ _("空白 = 不限制。不在清單內的來源看不到後台（包括登入頁），作答者頁面不受影響。你目前的 IP：{ip}", ip=my_ip) }}</p></div>
   </div>
 </div>
 <button class="primary" type="submit">{{ _("儲存") }}</button>

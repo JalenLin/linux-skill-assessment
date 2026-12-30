@@ -227,6 +227,7 @@ The "Instances" page lists all participant environments; you can stop, start, or
 | Auto-pause when idle (minutes) | Environments are paused when no terminal has been connected for longer than this |
 | System-wide instance limit | Checked when prewarming instances, to avoid exceeding what the storage can hold |
 | Default language | Traditional Chinese / English / Follow browser language; participants and administrators can each switch on their own |
+| Sources allowed to open the admin site | IPs or networks, comma-separated, e.g. `10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16` (private networks only). Any other source gets 404 for `/admin`; participant pages are unaffected. Blank = no restriction. The list must include your current IP to be saved |
 | ID format | Regular expression checked when binding an ID or importing CSV (default `^[A-Za-z0-9]{4,20}$`; remember the `^` and `$` anchors). Whatever the format, IDs may only contain letters, digits, `_` `.` `-` and must not start with `.` |
 
 ## What participants see

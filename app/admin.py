@@ -11,16 +11,26 @@ import re
 import shutil
 from datetime import datetime
 
-from fastapi import APIRouter, File, Form, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
 
-from . import attempts, build, db, grader, instances, questions, recording, recycle, sets
+from . import attempts, build, db, grader, instances, questions, recording, recycle, security, sets
 from .config import cfg
 from .i18n import _
 from .security import hash_password, random_password
 
 log = logging.getLogger("admin")
-router = APIRouter(prefix="/admin")
+def _client_ip(request: Request) -> str | None:
+    return request.client.host if request.client else None
+
+
+def _check_source(request: Request) -> None:
+    """後台只給允許的來源開啟（系統設定 admin_allow）；其他來源一律 404，包括登入頁和已登入的人"""
+    if not security.ip_allowed(_client_ip(request), db.get_setting("admin_allow")):
+        raise HTTPException(404)
+
+
+router = APIRouter(prefix="/admin", dependencies=[Depends(_check_source)])
 _tasks: set[asyncio.Task] = set()
 job_status: dict[str, str] = {}   # 長時間批次工作的進度訊息
 
@@ -79,10 +89,17 @@ async def login_page(request: Request):
 
 @router.post("/login")
 async def login(request: Request, username: str = Form(...), password: str = Form(...)):
-    if username == cfg.admin_user and hmac.compare_digest(password, cfg.admin_password):
+    ip = _client_ip(request)
+    if wait := security.admin_logins.wait(username, ip):
+        r = _render(request, "admin/login.html", {"error": _("登入失敗次數過多，請 {n} 分鐘後再試", n=-(-wait // 60))}, 429)
+        r.headers["Retry-After"] = str(wait)
+        return r
+    if username == cfg.admin_user and hmac.compare_digest(password.encode(), cfg.admin_password.encode()):
+        security.admin_logins.clear(username, ip)
         request.session.clear()
         request.session["admin"] = True
         return RedirectResponse("/admin", status_code=303)
+    security.admin_logins.failed(username, ip)
     return _render(request, "admin/login.html", {"error": _("帳號或密碼錯誤")}, 401)
 
 
@@ -250,13 +267,22 @@ async def summary_csv(request: Request):
 @router.get("/settings", response_class=HTMLResponse)
 async def settings_page(request: Request):
     require_admin(request)
-    return _render(request, "admin/settings.html", {"s": db.all_settings()})
+    return _render(request, "admin/settings.html", {"s": db.all_settings(), "my_ip": _client_ip(request)})
 
 
 @router.post("/settings")
 async def settings_save(request: Request):
     require_admin(request)
     f = await request.form()
+    if "admin_allow" in f:
+        allow = str(f["admin_allow"]).strip()
+        try:
+            ok = security.ip_allowed(_client_ip(request), allow)
+        except ValueError:
+            return _back("/admin/settings", _("允許開啟後台的來源格式錯誤，設定沒有儲存"))
+        if not ok:
+            return _back("/admin/settings", _("允許的來源不包含你目前的 IP（{ip}），設定沒有儲存", ip=_client_ip(request)))
+        db.set_setting("admin_allow", allow)
     db.set_setting("site_title", str(f.get("site_title", "")).strip())
     for k in ("max_running", "idle_stop_min", "max_instances"):
         db.set_setting(k, max(1, int(f.get(k) or 1)))
@@ -794,6 +820,7 @@ async def account_action(request: Request, aid: int, action: str):
     if action == "resetpw":
         pw = random_password()
         db.execute("UPDATE accounts SET password_hash=?, init_password=? WHERE id=?", (hash_password(pw), pw, aid))
+        security.participant_logins.clear(acc["username"])
         return _back("/admin/accounts", _("{u} 新密碼：{pw}", u=acc['username'], pw=pw))
     if action == "tester":
         if acc["participant_code"]:   # 作答者正在用的帳號：標記後會看到未公開的題目，成績也會消失
@@ -804,6 +831,7 @@ async def account_action(request: Request, aid: int, action: str):
         pw = random_password()
         db.execute("UPDATE accounts SET is_tester=1, password_hash=?, init_password=?, session_gen=session_gen+1 "
                    "WHERE id=? AND participant_code IS NULL", (hash_password(pw), pw, aid))
+        security.participant_logins.clear(acc["username"])
         return _back("/admin/accounts", _("{u} 已設為測試帳號，新密碼：{pw}", u=acc['username'], pw=pw))
     if action == "untester":
         if any(db.one(f"SELECT 1 FROM {t} WHERE account_id=? AND set_id IS NOT NULL", (aid,))

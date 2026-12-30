@@ -158,6 +158,15 @@ free -m; uptime                                        # memory, load
 
 - It is in `/root/lsa/admin_password` on the PVE host; or edit `config.yaml`, run `./pve-setup.sh config`, and restart the website
 
+**"Too many failed logins" when logging in**
+
+- After 10 wrong passwords within 5 minutes from one source IP for one account, logging in pauses for up to 5 minutes. Other accounts in the same room and other sources are unaffected
+- To lift it at once for a participant, reset the password on the Accounts page. For the administrator, wait a few minutes or restart the website
+
+**The admin site returns 404 (your network changed and your IP is not among the allowed sources)**
+
+- Clear the restriction on the PVE host; no restart needed: `pct exec 100 -- sqlite3 /var/lib/lsa/data/lsa.db "DELETE FROM settings WHERE key='admin_allow'"`
+
 ## Known limitations
 
 - Single PVE host only; clustering is not supported

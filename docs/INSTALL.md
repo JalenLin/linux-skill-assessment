@@ -178,8 +178,7 @@ echo 'PVE=root@192.168.1.10' > deploy/deploy.env    # PVE 主機；這個檔案�
 
   **只改 net0**；net1（測驗內網）、net2（專線）改了網站就無法開題與檢查。換網路時作答者的終端機會斷線，請在測驗前完成
 - 部署（`deploy.sh`）時 lsa-web 要能從對外網卡上網（安裝 Python 套件）；建置題目範本時 PVE 主機要能經由 `UP_BR` 上網
-- 需要 HTTPS 或網域名稱時，可在前面加反向代理（nginx、Caddy 等），**WebSocket（`/ws/`）要一併轉發**；
-  服務已開啟 `--proxy-headers`
+- （選用）需要 HTTPS、網域名稱，或作答者要從外網連線時，見 [REVERSE_PROXY.md](REVERSE_PROXY.md)；只在內網使用不需要
 - **改掉後台密碼**：編輯 PVE 主機上的 `/root/lsa/config.yaml` 的 `admin_password`，
   再執行 `./pve-setup.sh config` 放進 lsa-web，然後 `pct exec 100 -- systemctl restart lsa`
 - 只讓測驗場地的網段連得到 lsa-web，可以在 PVE 防火牆或校園網路設備上限制
@@ -238,4 +237,6 @@ pct pull 100 /var/lib/lsa/data/lsa-$(date +%F).db /root/lsa-backup-$(date +%F).d
 - lsa-web 的測驗內網介面（eth1）只允許主動連出（作答者環境連不到網站的任何服務）
 - PVE API token 只有 pool `lsa` 與指定儲存空間的權限，碰不到其他 VM
 - 作答者在自己的環境裡有 sudo；評分盡量從 lsa-web 從外部驗證（見 QUESTIONS.md）
+- 登入失敗次數有限制：同一個來源 IP 對同一個帳號，5 分鐘內錯 10 次就暫停登入（見 [OPERATIONS.md](OPERATIONS.md)）
+- 網站要對外網開放時，照 [REVERSE_PROXY.md](REVERSE_PROXY.md) 設定：限制後台來源、走 HTTPS、讓 lsa-web 看得到真正的來源 IP
 - 機密檔案：`/root/lsa/*`（PVE）、`/etc/lsa/*`（lsa-web）；不要放進 git

@@ -68,3 +68,42 @@ def test_db_upgrade_adds_tester_column(tmp_path, monkeypatch):
     assert row == {"username": "lab001", "is_tester": 0}
     assert db.one("SELECT score_cap FROM qsets")["score_cap"] == 0       # 原有題組不限總分
     assert db.query("PRAGMA user_version")[0]["user_version"] == db.SCHEMA_VERSION
+
+
+def test_ip_allowed():
+    from app.security import ip_allowed
+    private = "10.0.0.0/8, 172.16.0.0/12，192.168.0.0/16"
+    for ip in ("10.1.2.3", "172.16.0.1", "172.31.255.254", "192.168.5.2", "::ffff:192.168.1.1"):
+        assert ip_allowed(ip, private), ip
+    for ip in ("172.32.0.1", "172.15.0.1", "8.8.8.8", "11.0.0.1", "192.169.0.1", "::1", "", None, "x"):
+        assert not ip_allowed(ip, private), ip
+    assert ip_allowed("8.8.8.8", "") and ip_allowed(None, " , ")
+    with pytest.raises(ValueError):
+        ip_allowed("10.0.0.1", "10.0.0.0/99")
+
+
+def test_login_limiter():
+    from app.security import LoginLimiter
+    now = [1000.0]
+    m = LoginLimiter(limit=3, window=300, max_keys=5, clock=lambda: now[0])
+    for _ in range(3):
+        assert m.wait("lab001", "1.1.1.1") == 0
+        m.failed("lab001", "1.1.1.1")
+        now[0] += 10
+    assert m.wait(" lab001 ", "1.1.1.1") == 270            # 從最早的失敗算起
+    assert m.wait("lab001", "2.2.2.2") == 0                # 其他來源、其他帳號不受影響
+    assert m.wait("lab002", "1.1.1.1") == 0
+    now[0] += 269.5
+    assert m.wait("lab001", "1.1.1.1") == 1
+    now[0] += 1
+    assert m.wait("lab001", "1.1.1.1") == 0                # 過期後可以再試
+    for ip in ("a", "b"):
+        for _ in range(3):
+            m.failed("u", ip)
+    m.clear("u", "a")
+    assert m.wait("u", "a") == 0 and m.wait("u", "b") > 0
+    m.clear("u")
+    assert m.wait("u", "b") == 0
+    for i in range(50):
+        m.failed(f"x{i}", "c")
+    assert len(m._fails) <= 5

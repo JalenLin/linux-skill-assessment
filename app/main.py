@@ -18,7 +18,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from . import attempts, db, grader, i18n, instances, questions, sets, shell
 from .i18n import _
 from .config import cfg
-from .security import verify_password
+from .security import participant_logins, verify_password
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
 log = logging.getLogger("main")
@@ -174,9 +174,15 @@ async def login_page(request: Request):
 
 @app.post("/login")
 async def login(request: Request, username: str = Form(...), password: str = Form(...)):
+    ip = request.client.host if request.client else None
+    if wait := participant_logins.wait(username, ip):
+        return templates.TemplateResponse(request, "login.html", {"error": _("登入失敗次數過多，請 {n} 分鐘後再試", n=-(-wait // 60))},
+                                          status_code=429, headers={"Retry-After": str(wait)})
     acc = db.one("SELECT * FROM accounts WHERE username=?", (username.strip(),))
     if acc is None or not verify_password(password, acc["password_hash"]):
+        participant_logins.failed(username, ip)
         return templates.TemplateResponse(request, "login.html", {"error": _("帳號或密碼錯誤")}, status_code=401)
+    participant_logins.clear(username, ip)
     request.session.clear()
     request.session["aid"] = acc["id"]
     request.session["gen"] = acc["session_gen"]

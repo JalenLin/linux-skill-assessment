@@ -72,6 +72,7 @@
 | [docs/ADMIN.md](docs/ADMIN.md) | 管理者操作手冊：帳號、題庫、題組（測驗／練習）、測驗當天流程、成績與出席 |
 | [docs/QUESTIONS.md](docs/QUESTIONS.md) | 怎麼出題：題目包格式、範例題逐步說明、多國語言 |
 | [docs/OPERATIONS.md](docs/OPERATIONS.md) | 容量規劃與壓力測試結果、儲存空間上限、疑難排解 |
+| [docs/REVERSE_PROXY.md](docs/REVERSE_PROXY.md) | （選用）對外開放：反向代理與 HTTPS |
 | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | 本機開發（不需要 PVE）、程式結構、翻譯 |
 
 ## 快速開始（摘要）

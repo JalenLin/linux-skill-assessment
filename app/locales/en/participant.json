@@ -158,5 +158,6 @@
  "可以試做未公開或尚未開始的題組，成績不列入統計。": "You can try hidden question sets and sets that haven't started; your scores aren't counted.",
  "這個題組目前未公開，一般作答者看不到。": "This question set is hidden; participants can't see it.",
  "題目共 {raw} 分，總分最多計 {total} 分：可以自己選有把握的題目，不用全部做完。": "The questions add up to {raw} points and your total counts up to {total}: pick the ones you're confident in; you don't have to do them all.",
- "（各題合計 {n} 分）": "(all questions: {n})"
+ "（各題合計 {n} 分）": "(all questions: {n})",
+ "登入失敗次數過多，請 {n} 分鐘後再試": "Too many failed logins. Try again in {n} min"
 }

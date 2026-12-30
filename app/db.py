@@ -219,6 +219,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "max_instances": 1000,     # 全系統實例總數上限（預先建立時檢查）；受 PVE 儲存（LVM metadata）限制
     "code_pattern": r"^[A-Za-z0-9]{4,20}$",   # 編號格式
     "notice": "",              # 首頁公告
+    "admin_allow": "",         # 允許開啟後台的來源（IP 或網段，逗號分隔）；空白 = 不限制
     "default_lang": "zh-TW",   # 預設介面語言；auto = 依瀏覽器語言
 }
 

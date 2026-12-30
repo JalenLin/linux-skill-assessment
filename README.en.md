@@ -68,6 +68,7 @@ You write your own question packages (YAML + Ansible). One example question is i
 | [docs/en/ADMIN.md](docs/en/ADMIN.md) | Administrator guide: accounts, question bank, question sets (assessment / practice), assessment-day workflow, scores and attendance |
 | [docs/en/QUESTIONS.md](docs/en/QUESTIONS.md) | Writing questions: package format, step-by-step walkthrough of the example, translations |
 | [docs/en/OPERATIONS.md](docs/en/OPERATIONS.md) | Capacity planning and load-test results, storage limits, troubleshooting |
+| [docs/en/REVERSE_PROXY.md](docs/en/REVERSE_PROXY.md) | (Optional) Exposing the website: reverse proxy and HTTPS |
 | [docs/en/DEVELOPMENT.md](docs/en/DEVELOPMENT.md) | Local development (no PVE needed), code layout, translations |
 
 ## Quick start

@@ -38,7 +38,7 @@ after making changes, deploy to the test machine with `./deploy/deploy.sh`.
 | `app/shell.py` | Terminal: WebSocket ↔ SSH (asyncssh), console fallback when SSH is down; paste blocking |
 | `app/console.py` | PVE console (termproxy / vncwebsocket) client |
 | `app/recording.py` | Terminal recordings: asciicast v2 capture, input list, plain-text views, deletion with account/set |
-| `app/security.py` | Password hashing (scrypt) and random passwords; sessions use Starlette SessionMiddleware (signed with `secret_key`) |
+| `app/security.py` | Password hashing (scrypt) and random passwords; failed-login limits and allowed admin sources; sessions use Starlette SessionMiddleware (signed with `secret_key`) |
 | `app/i18n.py` | Multiple languages |
 | `app/templates/` | Jinja2 templates (`admin/` is the admin pages) |
 | `app/static/` | Frontend JS/CSS; `vendor/` is xterm.js |

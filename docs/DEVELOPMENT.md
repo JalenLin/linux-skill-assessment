@@ -38,7 +38,7 @@ LSA_CONFIG=config.dev.yaml .venv/bin/uvicorn app.main:app --reload --port 8000
 | `app/shell.py` | 終端機：WebSocket ↔ SSH（asyncssh），SSH 不通時改用主控台；禁止貼上 |
 | `app/console.py` | PVE 主控台（termproxy／vncwebsocket）用戶端 |
 | `app/recording.py` | 終端機紀錄：asciicast v2 錄製、輸入列表、純文字檢視、隨帳號／題組刪除 |
-| `app/security.py` | 密碼雜湊（scrypt）與隨機密碼；session 用 Starlette SessionMiddleware（`secret_key` 簽章） |
+| `app/security.py` | 密碼雜湊（scrypt）與隨機密碼；登入失敗次數限制、後台允許的來源；session 用 Starlette SessionMiddleware（`secret_key` 簽章） |
 | `app/i18n.py` | 多國語言 |
 | `app/templates/` | Jinja2 樣板（`admin/` 為後台） |
 | `app/static/` | 前端 JS/CSS；`vendor/` 是 xterm.js |

@@ -11,6 +11,7 @@ import re
 import time
 
 import pytest
+import requests
 
 from conftest import ADMIN_PASSWORD
 from helpers import Admin, Participant, flash, t
@@ -122,6 +123,54 @@ def test_settings_save(admin):
     admin.post("/admin/settings", data={"site_title": "Linux 實作能力檢驗系統", "notice": "", "max_running": "1",
                                         "idle_stop_min": "30", "max_instances": "1000",
                                         "code_pattern": "^[A-Za-z0-9]{4,20}$", "default_lang": "zh-TW"})
+
+
+def test_login_attempts_limited(server, admin):
+    ip = lambda x: {"X-Forwarded-For": x}
+    post = lambda path, u, pw, src: requests.post(server + path, data={"username": u, "password": pw},
+                                                  headers=ip(src), allow_redirects=False)
+    accs = admin.generate("lim", 2)
+    (u, pw), (u2, pw2) = accs.items()
+    for _ in range(9):
+        assert post("/login", u, "wrong", "198.51.100.1").status_code == 401
+    assert post("/login", u, pw, "198.51.100.1").status_code == 303            # 成功會歸零
+    for _ in range(10):
+        assert post("/login", u, "wrong", "198.51.100.1").status_code == 401
+    r = post("/login", u, pw, "198.51.100.1")
+    assert r.status_code == 429 and "請 5 分鐘後再試" in r.text and 0 < int(r.headers["Retry-After"]) <= 300
+    assert post("/login", u, pw, "198.51.100.2").status_code == 303            # 本人從別的地方仍能登入
+    assert post("/login", u2, pw2, "198.51.100.1").status_code == 303          # 同一個 IP 的其他人不受影響
+    admin.post(f"/admin/accounts/{admin.account_id(u)}/resetpw")
+    assert post("/login", u, admin.accounts()[u]["password"], "198.51.100.1").status_code == 303
+    for _ in range(10):
+        assert post("/admin/login", "admin", "錯誤", "198.51.100.3").status_code == 401
+    assert post("/admin/login", "admin", ADMIN_PASSWORD, "198.51.100.3").status_code == 429
+    assert post("/admin/login", "admin", ADMIN_PASSWORD, "198.51.100.4").status_code == 303
+
+
+def test_admin_allowed_sources(server, admin, person):
+    """不在清單內的來源看不到後台（登入頁、已登入、不存在的頁面都一樣是 404），作答者頁面不受影響"""
+    save = lambda v: admin.post("/admin/settings", data={"site_title": "Linux 實作能力檢驗系統", "admin_allow": v,
+                                "code_pattern": "^[A-Za-z0-9]{4,20}$", "default_lang": "zh-TW"})
+    p = person()
+    out = {"X-Forwarded-For": "203.0.113.9"}       # 測試網站信任 127.0.0.1 的代理標頭
+    inside = {"X-Forwarded-For": "192.168.5.5"}
+    assert "格式錯誤" in flash(save("10.0.0.0/8, abc"))
+    assert "不包含你目前的 IP（127.0.0.1）" in flash(save("10.0.0.0/8"))
+    assert requests.get(server + "/admin/login", headers=out).status_code == 200      # 沒存進去 = 不限制
+    try:
+        assert flash(save("127.0.0.1, 192.168.0.0/16")) == "已儲存"
+        for path in ("/admin", "/admin/login", "/admin/accounts.csv", "/admin/nope"):
+            assert admin.get(path, headers=out, allow_redirects=False).status_code == 404, path
+        assert requests.post(server + "/admin/login", headers=out,
+                             data={"username": "admin", "password": ADMIN_PASSWORD}).status_code == 404
+        assert requests.get(server + "/admin/login", headers=inside).status_code == 200
+        assert admin.get("/admin", headers=inside).status_code == 200
+        assert requests.get(server + "/login", headers=out).status_code == 200
+        assert p.get("/", headers=out).status_code == 200
+    finally:
+        assert flash(save("")) == "已儲存"
+    assert requests.get(server + "/admin/login", headers=out).status_code == 200
 
 
 # ---------------- 帳號 ----------------
