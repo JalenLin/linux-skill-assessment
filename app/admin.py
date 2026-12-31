@@ -377,6 +377,7 @@ async def sets_create(request: Request, name: str = Form(...), mode: str = Form(
          0 if practice else (src["block_paste"] if src else 0),
          10 if practice else (src["cooldown_sec"] if src else 30),
          src["score_cap"] if src else 0))
+    db.execute("DELETE FROM activity WHERE set_id=?", (sid,))   # 編號會重用：清掉舊版刪除題組時留下的活動紀錄
     if src:
         db.execute("INSERT INTO set_questions(set_id,qid,enabled,sort_order,points_json,time_limit_min,max_attempts) "
                    "SELECT ?,qid,enabled,sort_order,points_json,time_limit_min,max_attempts "
@@ -554,6 +555,7 @@ async def set_delete(request: Request, sid: int, confirm: str = Form("")):
         return _back(f"/admin/sets/{sid}", _("請輸入題組名稱確認刪除"))
     db.execute("DELETE FROM attempts WHERE set_id=?", (sid,))
     db.execute("DELETE FROM check_runs WHERE set_id=?", (sid,))
+    db.execute("DELETE FROM activity WHERE set_id=?", (sid,))
     db.execute("DELETE FROM set_questions WHERE set_id=?", (sid,))
     db.execute("DELETE FROM qsets WHERE id=?", (sid,))
     recording.delete_set(sid)

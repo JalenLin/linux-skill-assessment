@@ -480,6 +480,22 @@ def test_score_cap(admin, person):
     admin.delete_set(prac, "cap-set")
 
 
+def test_deleted_set_leaves_no_activity(admin, person):
+    """刪掉最新的題組再建一個會拿到同一個編號：舊題組的活動不能算到新題組（出席、IP 比對、題目分析）"""
+    p = person("reuse")
+    old = admin.create_set("reuse-old")
+    admin.add_question(old, Q)
+    p.get(f"/s/{old}")
+    assert "參加 1 人" in admin.get(f"/admin/sets/{old}/analysis").text
+    assert "已刪除" in flash(admin.delete_set(old, "reuse-old"))
+    new = admin.create_set("reuse-new")
+    assert new == old                                             # 編號真的被重用，這個測試才有意義
+    assert "參加 0 人" in admin.get(f"/admin/sets/{new}/analysis").text
+    assert p.code not in admin.get(f"/admin/sets/{new}/ips").text
+    assert _scores(admin, new)[p.code][2] == "缺"
+    admin.delete_set(new, "reuse-new")
+
+
 def test_question_analysis(admin, person):
     """題目分析：從成績總覽進入，數字、排序、CSV、英文介面；看不到別的題組"""
     a, b = person("ana"), person("anb")
