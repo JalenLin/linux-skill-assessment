@@ -480,6 +480,37 @@ def test_score_cap(admin, person):
     admin.delete_set(prac, "cap-set")
 
 
+def test_question_analysis(admin, person):
+    """題目分析：從成績總覽進入，數字、排序、CSV、英文介面；看不到別的題組"""
+    a, b = person("ana"), person("anb")
+    sid = admin.create_set("ana-set")
+    for q in (Q, Q2):
+        admin.add_question(sid, q)
+    assert f'href="/admin/sets/{sid}/analysis"' in admin.get(f"/admin?set={sid}").text
+    assert "沒有人檢查過" in admin.get(f"/admin/sets/{sid}/analysis").text          # 還沒有任何紀錄也能開
+    for p in (a, b):
+        assert p.api(sid, Q, "start")["ok"]
+    term = a.terminal(sid, Q)
+    term.read(timeout=1)
+    term.send("mock-pass\r")
+    term.read(timeout=1)
+    term.close()
+    assert a.check(sid, Q)["score"] == 10
+    assert b.check(sid, Q)["score"] < 10
+    rows = list(csv.DictReader(io.StringIO(admin.get(f"/admin/sets/{sid}/analysis.csv").text.lstrip("\ufeff"))))
+    r1, r2 = (next(r for r in rows if r["題目"] == q) for q in (Q, Q2))
+    assert (r1["參加人數"], r1["開題人數"], r1["選題率(%)"], r1["滿分率(%)"], r1["滿分前檢查次數中位數"]) == ("2", "2", "100", "50", "1")
+    assert float(r1["解題時間中位數(分)"]) < 5 and float(r1["終端機時間中位數(分)"]) < 5 and r1["沒過的人數"] == "1"
+    assert (r2["開題人數"], r2["滿分率(%)"], r2["解題時間中位數(分)"]) == ("0", "", "")
+    page = admin.get(f"/admin/sets/{sid}/analysis?sort=hard&testers=1").text
+    assert "參加 2 人" in page and "<b>50%</b>" in page and "1/2 人沒過" in page and "目前包含測試帳號" in page
+    en = visible_text(admin.get(f"/admin/sets/{sid}/analysis", cookies={"lang": "en"}).text)
+    assert "Question analysis" in en and not CJK.findall(en), CJK.findall(en)[:10]
+    assert "題組不存在" in flash(admin.get("/admin/sets/99999/analysis", allow_redirects=False))
+    assert requests.get(f"{admin.base}/admin/sets/{sid}/analysis", allow_redirects=False).status_code == 303
+    admin.delete_set(sid, "ana-set")
+
+
 def test_print_slips_url_choice(admin, tmp_path):
     """列印帳密紙條：網址可以改（預設目前網址，留空印橫線：提前列印、現場 IP 不同時用），每張紙條一個網址欄位"""
     import shutil, subprocess

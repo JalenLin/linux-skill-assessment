@@ -134,6 +134,36 @@ def list_for(account_id: int, set_names: dict[int, str] | None = None) -> list[d
     return out
 
 
+def spans(account_id: int, set_id: int) -> dict[str, list[tuple[float, float]]]:
+    """某帳號在某題組每題的連線時段 {qid: [(開始, 結束)]}（epoch 秒）。只讀檔頭和檔尾，整班一起算也不慢"""
+    out: dict[str, list[tuple[float, float]]] = {}
+    for p in account_dir(account_id).glob(f"s{int(set_id)}-*.cast"):
+        m = NAME_RE.match(p.name)
+        if not m:
+            continue
+        with open(p, "rb") as f:
+            head = f.readline()
+            f.seek(max(f.tell(), p.stat().st_size - 65536))
+            tail = f.read().splitlines()
+        try:
+            start = float(json.loads(head)["timestamp"])
+        except (ValueError, KeyError, TypeError):
+            continue
+        length = None
+        for line in reversed(tail):                 # 最後一行可能寫到一半
+            try:
+                length = float(json.loads(line)[0])
+                break
+            except (ValueError, KeyError, TypeError, IndexError):
+                continue
+        if length is None and tail:                 # 檔尾是一筆超過 64KB 的輸出：整個讀
+            events = read(p)[1]
+            length = float(events[-1][0]) if events else None
+        if length is not None:
+            out.setdefault(m.group(2), []).append((start, start + length))
+    return out
+
+
 def group(rows: list[dict], runs: list[dict] = ()) -> list[dict]:
     """依「題組＋題目」分組：連線次數、總時間、檢查次數與最高分；最近作答的題目排前面"""
     groups: dict[tuple, dict] = {}

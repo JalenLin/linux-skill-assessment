@@ -14,7 +14,7 @@ from datetime import datetime
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
 
-from . import attempts, build, db, grader, instances, questions, recording, recycle, security, sets
+from . import analysis, attempts, build, db, grader, instances, questions, recording, recycle, security, sets
 from .config import cfg
 from .i18n import _
 from .security import hash_password, random_password
@@ -230,6 +230,53 @@ async def set_ips(request: Request, sid: int):
     rep = sets.ip_report(st)
     return _render(request, "admin/ips.html", {"st": st, "multi": [a for a in rep["accounts"] if len(a["ips"]) > 1],
                                               "accounts": rep["accounts"], "shared": rep["shared"]})
+
+
+def _analysis(request: Request, sid: int):
+    st = sets.get(sid)
+    if st is None:
+        return None, None
+    rep = analysis.report(st, testers=request.query_params.get("testers") == "1")
+    if request.query_params.get("sort") == "hard":
+        rep["rows"] = analysis.hardest_first(rep["rows"])
+    return st, rep
+
+
+@router.get("/sets/{sid}/analysis", response_class=HTMLResponse)
+def set_analysis(request: Request, sid: int):      # 不用 async：要讀很多終端機紀錄檔，放到 thread 跑
+    """題目分析：每題的選題率、滿分率、解題時間、卡關的檢查項目"""
+    require_admin(request)
+    st, rep = _analysis(request, sid)
+    if st is None:
+        return _back("/admin/sets", _("題組不存在"))
+    return _render(request, "admin/analysis.html", {
+        "st": st, "rep": rep, "testers": request.query_params.get("testers") == "1",
+        "hard": request.query_params.get("sort") == "hard"})
+
+
+@router.get("/sets/{sid}/analysis.csv")
+def set_analysis_csv(request: Request, sid: int):
+    require_admin(request)
+    st, rep = _analysis(request, sid)
+    if st is None:
+        return _back("/admin/sets", _("題組不存在"))
+    num = lambda v: "" if v is None else f"{v:.1f}".removesuffix(".0")
+    pct = lambda a, b: num(100 * a / b) if a is not None and b else ""
+    med = lambda s: num(s["median"]) if s else ""
+    buf = io.StringIO()
+    buf.write("\ufeff")
+    w = csv.writer(buf)
+    w.writerow([_("題目"), _("標題"), _("參加人數"), _("開題人數"), _("選題率(%)"), _("檢查過的人數"), _("滿分人數"), _("滿分率(%)"),
+                _("平均得分"), _("滿分"), _("解題時間中位數(分)"), _("最快(分)"), _("最慢(分)"), _("滿分前檢查次數中位數"),
+                _("終端機時間中位數(分)"), _("最多人沒過的項目"), _("沒過的人數")])
+    for r in rep["rows"]:
+        bad = r["worst"] if r["worst"] and r["worst"]["failed"] else None
+        w.writerow([r["q"].qid, r["q"].title_in(), rep["n_people"], r["opened"], pct(r["opened"], rep["n_people"]),
+                    r["n_checked"], num(r["full"]), pct(r["full"], r["opened"]), num(r["avg"]), num(r["total"]),
+                    med(r["solve"]), num(r["solve"]["min"]) if r["solve"] else "", num(r["solve"]["max"]) if r["solve"] else "",
+                    num(r["tries"]), med(r["shell"]), bad["desc"] if bad else "", bad["failed"] if bad else ""])
+    return Response(buf.getvalue(), media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": f"attachment; filename=analysis-set{sid}-{datetime.now():%Y%m%d-%H%M}.csv"})
 
 
 @router.get("/summary", response_class=HTMLResponse)

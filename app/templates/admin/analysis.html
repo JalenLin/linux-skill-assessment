@@ -1,0 +1,48 @@
+{% extends "admin/base.html" %}
+{% block mainclass %}wide{% endblock %}
+{% macro mins(v) %}{{ _("{n} 分", n=('%.1f' % v if v < 10 else '%.0f' % v)) }}{% endmacro %}
+{% macro ratio(a, b) %}{% if b and a is not none %}<b>{{ '%.0f' % (100 * a / b) }}%</b> <span class="muted">{{ a }}/{{ b }}</span>{% else %}—{% endif %}{% endmacro %}
+{% macro span(s) %}{% if s %}<b>{{ mins(s.median) }}</b>{% if s.n > 1 %}<br><span class="muted">{{ mins(s.min) }}–{{ mins(s.max) }}</span>{% endif %}{% else %}—{% endif %}{% endmacro %}
+{% block admin %}
+{% set base = "/admin/sets/%d/analysis" % st.id %}
+{% set t = "&testers=1" if testers else "" %}
+{% set h = "&sort=hard" if hard else "" %}
+<div class="card">
+  <h2>{{ _("題目分析") }} <span class="muted" style="font-size:14px;font-weight:normal">{{ st.name }} · {{ _("參加 {n} 人", n=rep.n_people) }}</span>
+    <span style="float:right;font-size:14px;font-weight:normal"><a class="btn" href="/admin?set={{ st.id }}">{{ _("回成績總覽") }}</a></span></h2>
+  <div class="actions">
+    {% if hard %}<a class="btn" href="{{ base }}?{{ t[1:] }}">{{ _("依題組順序排列") }}</a>
+    {% else %}<a class="btn" href="{{ base }}?sort=hard{{ t }}">{{ _("難的排前面（滿分率低）") }}</a>{% endif %}
+    {% if testers %}<a class="btn" href="{{ base }}?{{ h[1:] }}">{{ _("不含測試帳號") }}</a>
+    {% else %}<a class="btn" href="{{ base }}?testers=1{{ h }}">{{ _("包含測試帳號") }}</a>{% endif %}
+    <a class="btn" href="{{ base }}.csv?{{ (t ~ h)[1:] }}">{{ _("匯出 CSV") }}</a>
+  </div>
+  {% if testers %}<p class="warn">{{ _("目前包含測試帳號的試做紀錄。") }}</p>{% endif %}
+  <p class="muted">{{ _("解題時間 = 第一次開題到第一次檢查拿滿分，只算拿到滿分的人，請和滿分率一起看。") }}
+    {{ _("中途去做別題或休息的時間也會算進去；終端機時間是連線的總長度，可以對照。") }}
+    {{ _("刪除題組或回收帳號後，這些紀錄就沒有了，需要保留請先匯出。") }}</p>
+</div>
+<div class="card" style="overflow:auto">
+  <table>
+    <tr><th>{{ _("題目") }}</th><th title="{{ _("開過這題的人 / 參加的人") }}">{{ _("選題率") }}</th>
+      <th title="{{ _("滿分的人 / 開過這題的人") }}">{{ _("滿分率") }}</th>
+      <th title="{{ _("開過這題的人的平均，沒有檢查的算 0 分") }}">{{ _("平均得分") }}</th>
+      <th title="{{ _("中位數；下面是最快–最慢") }}">{{ _("解題時間") }}</th>
+      <th title="{{ _("第幾次檢查才拿到滿分（中位數）") }}">{{ _("檢查次數") }}</th>
+      <th title="{{ _("中位數；下面是最短–最長") }}">{{ _("終端機時間") }}</th>
+      <th title="{{ _("檢查過、但這一項從來沒通過的人") }}">{{ _("卡關的檢查項目") }}</th></tr>
+    {% for r in rep.rows %}
+    <tr><td>{% for x in type_tags(r.q.tags) %}<span class="qtag qtype qtype-{{ x }}">{{ _(TYPE_TAGS[x]) }}</span>{% endfor %}<a href="/admin/questions/{{ r.q.qid }}">{{ r.q.title_in() }}</a><br><span class="muted">{{ r.q.qid }}</span></td>
+      <td>{{ ratio(r.opened, rep.n_people) }}</td>
+      <td>{{ ratio(r.full, r.opened) }}</td>
+      <td>{% if r.avg is none %}—{% else %}{{ '%g' % (r.avg | round(1)) }} <span class="muted">/ {{ '%g' % r.total }}</span>{% endif %}</td>
+      <td>{{ span(r.solve) }}</td>
+      <td>{% if r.tries is none %}—{% else %}{{ '%g' % r.tries }}{% endif %}</td>
+      <td>{{ span(r.shell) }}</td>
+      <td>{% if not r.n_checked %}<span class="muted">{{ _("沒有人檢查過") }}</span>
+        {% elif not r.worst or not r.worst.failed %}<span class="muted">{{ _("每一項都有通過") }}</span>
+        {% else %}{% for c in r.checks | sort(attribute="failed", reverse=true) if c.failed %}<div>{{ _("{n} 人沒過", n="%d/%d" % (c.failed, r.n_checked)) }}{{ _("：") }}{{ c.desc }}</div>{% endfor %}{% endif %}</td></tr>
+    {% else %}<tr><td colspan="8" class="muted">{{ _("題組裡沒有題目") }}</td></tr>{% endfor %}
+  </table>
+</div>
+{% endblock %}

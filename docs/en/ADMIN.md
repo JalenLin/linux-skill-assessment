@@ -195,6 +195,16 @@ The attendance column in the Score overview shows the number of IPs; one person 
     runs on another host, create `/etc/lsa/env` in lsa-web containing `FORWARDED_ALLOW_IPS=<proxy IP>` and restart
     the service (deploying doesn't overwrite that file). **Don't use `*`**: participants could then send the header
     themselves and fake their IP
+- **Question analysis** (button at the top of the score overview): review how hard each question was afterwards; can list the
+  hardest first and export to CSV. Test accounts are left out by default
+  - **Chosen by**: people who opened the question / participants. **Full-mark rate, average score**: out of the people who
+    opened it; not checked counts as 0
+  - **Solving time**: from first opening the question to the first check with full marks, as a median with fastest–slowest. Only
+    people with full marks have one, so read it together with the full-mark rate. Time spent on other questions in between
+    is included; compare it with **terminal time** (total length of the connections, idle time included)
+  - **Checks people got stuck on**: people who ran a check but never passed an item. If many are stuck on the same item, the
+    question's wording may also be unclear
+  - Deleting the set or recycling accounts removes these records; export first if you need them
 - **Participant page** (click an ID to open it):
   - Instances: environments and status for each question in each question set
   - Timed attempts: "End now" (and reset the environment), "Reset attempts"
